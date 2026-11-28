@@ -326,6 +326,18 @@ public sealed partial class MainWindow
     /// <summary>Courbe affichée d'un signal : v(t), |V| dB (Bode), ou spectre en dBV (vue FFT, mis en cache).</summary>
     (double[] X, double[] Y)? CourbeAffichee(string noeud)
     {
+        // Mémorisée jusqu'au prochain tracé complet : un curseur qui glisse interroge la courbe à chaque mouvement.
+        var cle = (_last, Shown, VueFft, VueBruit, noeud);
+        if (_courbesMemo.TryGetValue(cle, out var memo)) return memo;
+        var c = CalculerCourbeAffichee(noeud);
+        if (c != null) _courbesMemo[cle] = c.Value;
+        return c;
+    }
+    readonly Dictionary<(ResultatEtude?, AnalyseKind, bool, bool, string), (double[], double[])> _courbesMemo = new();
+    readonly Dictionary<(ResultatEtude?, string), (double[], double[])> _phasesMemo = new();
+
+    (double[] X, double[] Y)? CalculerCourbeAffichee(string noeud)
+    {
         if (_last == null || !_last.Resultats.TryGetValue(Shown, out var raw)) return null;
         if (!Signaux.Disponible(raw, noeud, FusionAffichee)) return null;
         if (VueBruit) return _bruit.TryGetValue(noeud, out var cb) && cb.F.Length > 0 ? (cb.F, cb.Sortie.Select(DbBruit).ToArray()) : null;
@@ -407,8 +419,9 @@ public sealed partial class MainWindow
         }
         if (_dragCursor is { } dc)
         {
-            dc.X = ClampToCurve(dc.Noeud, ToData(e).X);
-            RefreshPlot(keepLimits: true); e.Handled = true; return;
+            var nx = ClampToCurve(dc.Noeud, ToData(e).X);
+            if (nx != dc.X) { dc.X = nx; RafraichirCurseurs(); }
+            e.Handled = true; return;
         }
         if (_dragVertex is { } dv)
         {
@@ -432,9 +445,11 @@ public sealed partial class MainWindow
         var hc = hit == null ? CursorAt(pos) : null;
         if (!Nullable.Equals(hit, _hoverVertex) || hc != _hoverCursor)
         {
+            bool sommet = !Nullable.Equals(hit, _hoverVertex);
             _hoverVertex = hit; _hoverCursor = hc;
             _plot.Cursor = hit != null ? new Cursor(StandardCursorType.SizeAll) : hc != null ? new Cursor(StandardCursorType.SizeWestEast) : _cursorMode || _zoomMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
-            RefreshPlot(keepLimits: true);
+            // Survol d'un curseur seul : les courbes restent telles quelles, seuls les curseurs changent d'aspect.
+            if (sommet) RefreshPlot(keepLimits: true); else RafraichirCurseurs();
         }
         else if (_cursorMode || _zoomMode) _plot.Cursor = new Cursor(StandardCursorType.Cross);
     }
@@ -459,6 +474,7 @@ public sealed partial class MainWindow
         if (_dragCursor != null)
         {
             _dragCursor = null; e.Pointer.Capture(null); e.Handled = true; _plot.UserInputProcessor.Enable();
+            RafraichirCurseurs();
             return;
         }
         if (_dragVertex == null) return;
@@ -491,8 +507,7 @@ public sealed partial class MainWindow
     {
         if (_last == null || Shown != AnalyseKind.Ac || VueAnnexe || !_last.Resultats.TryGetValue(AnalyseKind.Ac, out var raw)) return null;
         if (!Signaux.Disponible(raw, noeud, FusionAffichee)) return null;
-        var r = Verification.Frequentielle(raw, Signaux.Vecteur(noeud, FusionAffichee)!.Value.Vecteur);
-        var fs = r.Frequences.ToArray(); var ph = Unwrap(r.Valeurs.ToArray().Select(z => z.Phase * 180 / Math.PI).ToArray());
+        var (fs, ph) = PhaseCourbe(noeud, raw);
         if (f <= fs[0]) return ph[0];
         if (f >= fs[^1]) return ph[^1];
         int i = Array.BinarySearch(fs, f); if (i >= 0) return ph[i];
@@ -519,7 +534,7 @@ public sealed partial class MainWindow
         bool ac = Shown == AnalyseKind.Ac;
         foreach (var n in nodes)
         {
-            var (xs, ys) = Verification.Courbe(Shown, raw, n, FusionAffichee);
+            var (xs, ys) = CourbeAffichee(n) ?? Verification.Courbe(Shown, raw, n, FusionAffichee);
             var c = couleur(n);
             var ligne = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 0, 18, 0) };
             ligne.Children.Add(new Border { Width = 10, Height = 3, Background = new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center });
@@ -637,6 +652,7 @@ public sealed partial class MainWindow
     void RefreshPlot(bool keepLimits = false)
     {
         _fusionMemo = null;   // le schéma ou le banc a pu changer
+        _courbesMemo.Clear(); _phasesMemo.Clear(); _spectres.Clear();
         var active = _plot;
         foreach (var pane in _panes.ToList())
         {
@@ -665,6 +681,7 @@ public sealed partial class MainWindow
         var vue = (_banc, Shown, VueFft, VueBruit);
         if (!Equals(pane.Vue, vue)) { keepLimits = false; pane.Vue = vue; }
         p.Clear(); p.Axes.Rules.Clear();
+        pane.TracesCurseurs.Clear(); pane.DessinCurseurs = null;
         // Graduations et titres des trois axes remis à zéro : chaque vue pose les siens (unités, log / linéaire).
         p.Axes.Right.IsVisible = false; p.Axes.Right.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic(); p.Axes.Right.Label.Text = "";
         p.Axes.Left.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic(); p.Axes.Left.Label.Text = "";
@@ -695,11 +712,11 @@ public sealed partial class MainWindow
         var (cLo, cHi) = DessinerCampagne(p, pane, nodes.Take(8).ToList(), X, nodes.Take(8).Select((n, i) => CouleurSignal(n, pane.Signaux.IndexOf(n))).ToArray());
         foreach (var n in nodes.Take(8))
         {
-            var (xs, ys) = Verification.Courbe(Shown, raw, n, FusionAffichee);
+            var (xs, ys) = CourbeAffichee(n) ?? Verification.Courbe(Shown, raw, n, FusionAffichee);
             bool dim = _drawing != null && isActive && nodes.Count > 1 && _drawing.Points.Count > 0 && n != _drawing.Noeud;
             var color = CouleurSignal(n, pane.Signaux.IndexOf(n));
-            var sc = p.Add.ScatterLine(xs.Select(X).ToArray(), ys);
-            sc.LegendText = ac ? $"|{NomSignal(n)}| (dB)" : NomSignal(n); sc.LineWidth = dim ? 1.5f : (float)Parametres.Courant.EpaisseurCourbes; sc.Color = dim ? color.WithAlpha(0.35) : color;
+            var xsAff = xs.Select(X).ToArray();
+            var sc = TracerCourbe(p, xsAff, ys, dim ? color.WithAlpha(0.35) : color, dim ? 1.5f : (float)Parametres.Courant.EpaisseurCourbes, ac ? $"|{NomSignal(n)}| (dB)" : NomSignal(n));
             xLo = Math.Min(xLo, X(xs[0])); xHi = Math.Max(xHi, X(xs[^1]));
             if (AxeCourant(n))
             {
@@ -711,10 +728,9 @@ public sealed partial class MainWindow
             else { yMin = Math.Min(yMin, ys.Min()); yMax = Math.Max(yMax, ys.Max()); }
             if (ac)   // Bode : la phase est tracée dans les deux modes, en tirets, sur l'axe de droite
             {
-                var r = Verification.Frequentielle(raw, Signaux.Vecteur(n, FusionAffichee)!.Value.Vecteur);
-                var ph = p.Add.ScatterLine(xs.Select(X).ToArray(), Unwrap(r.Valeurs.ToArray().Select(z => z.Phase * 180 / Math.PI).ToArray()));
-                ph.LegendText = $"phase V({n}) (°)"; ph.LineWidth = 1.5f; ph.Color = color.WithAlpha(0.6); ph.LinePattern = ScottPlot.LinePattern.Dashed;
-                ph.Axes.YAxis = p.Axes.Right; p.Axes.Right.IsVisible = true; p.Axes.Right.Label.Text = "Phase (°, tirets)";
+                var (_, phase) = PhaseCourbe(n, raw);
+                TracerCourbe(p, xsAff, phase, color.WithAlpha(0.6), 1.5f, $"phase V({n}) (°)", ScottPlot.LinePattern.Dashed, p.Axes.Right);
+                p.Axes.Right.IsVisible = true; p.Axes.Right.Label.Text = "Phase (°, tirets)";
             }
             idx++;
         }
@@ -835,19 +851,84 @@ public sealed partial class MainWindow
     /// <summary>Curseurs : réticule pointillé, point sur la courbe, lettre (temporel, Bode et FFT).</summary>
     void DessinerCurseurs(ScottPlot.Plot p, Pane pane, Func<double, double> X, Func<string, ScottPlot.Color> ColorOf, double yMin, double yMax)
     {
+        // Seuls les éléments des curseurs sont retirés puis reposés : les courbes restent dans le graphique.
+        foreach (var t in pane.TracesCurseurs) p.Remove(t);
+        pane.TracesCurseurs.Clear();
+        pane.DessinCurseurs = () => { DessinerCurseurs(p, pane, X, ColorOf, yMin, yMax); if (pane == _active) RefreshReadout(ColorOf); };
+        T Garder<T>(T t) where T : ScottPlot.IPlottable { pane.TracesCurseurs.Add(t); return t; }
         foreach (var c in _cursors.Where(c => pane.Signaux.Contains(c.Noeud)))
         {
             if (CurveAt(c.Noeud, c.X) is not { } yc) continue;
             var col = ColorOf(c.Noeud); bool hot = c == _hoverCursor || c == _dragCursor;
-            var vl = p.Add.VerticalLine(X(c.X)); vl.Color = col.WithAlpha(hot ? 0.95 : 0.75); vl.LineWidth = hot ? 1.5f : 1; vl.LinePattern = ScottPlot.LinePattern.Dotted;
+            var vl = Garder(p.Add.VerticalLine(X(c.X))); vl.Color = col.WithAlpha(hot ? 0.95 : 0.75); vl.LineWidth = hot ? 1.5f : 1; vl.LinePattern = ScottPlot.LinePattern.Dotted;
             var ay = AxeY(c.Noeud);
-            var hl = p.Add.HorizontalLine(yc); hl.Axes.YAxis = ay; hl.Color = col.WithAlpha(hot ? 0.95 : 0.75); hl.LineWidth = hot ? 1.5f : 1; hl.LinePattern = ScottPlot.LinePattern.Dotted;
-            var mk = p.Add.Marker(X(c.X), yc); mk.Axes.YAxis = ay; mk.Color = col; mk.Size = hot ? 12 : 9; mk.Shape = ScottPlot.MarkerShape.FilledCircle;
-            var mk2 = p.Add.Marker(X(c.X), yc); mk2.Axes.YAxis = ay; mk2.Color = ScottPlot.Colors.White; mk2.Size = hot ? 5 : 4; mk2.Shape = ScottPlot.MarkerShape.FilledCircle;
-            var lt = p.Add.Text(c.Nom.ToString(), X(c.X), yc); lt.Axes.YAxis = ay; lt.LabelFontColor = ScottPlot.Colors.White; lt.LabelBackgroundColor = col; lt.LabelBold = true; lt.LabelFontSize = 11;
+            var hl = Garder(p.Add.HorizontalLine(yc)); hl.Axes.YAxis = ay; hl.Color = col.WithAlpha(hot ? 0.95 : 0.75); hl.LineWidth = hot ? 1.5f : 1; hl.LinePattern = ScottPlot.LinePattern.Dotted;
+            var mk = Garder(p.Add.Marker(X(c.X), yc)); mk.Axes.YAxis = ay; mk.Color = col; mk.Size = hot ? 12 : 9; mk.Shape = ScottPlot.MarkerShape.FilledCircle;
+            var mk2 = Garder(p.Add.Marker(X(c.X), yc)); mk2.Axes.YAxis = ay; mk2.Color = ScottPlot.Colors.White; mk2.Size = hot ? 5 : 4; mk2.Shape = ScottPlot.MarkerShape.FilledCircle;
+            var lt = Garder(p.Add.Text(c.Nom.ToString(), X(c.X), yc)); lt.Axes.YAxis = ay; lt.LabelFontColor = ScottPlot.Colors.White; lt.LabelBackgroundColor = col; lt.LabelBold = true; lt.LabelFontSize = 11;
             bool haut = yc > yMin + 0.7 * (yMax - yMin);   // près du haut : étiquette sous le point
             lt.LabelAlignment = haut ? ScottPlot.Alignment.UpperRight : ScottPlot.Alignment.LowerRight; lt.LabelOffsetX = -6; lt.LabelOffsetY = haut ? 6 : -6; lt.LabelPadding = 3;
         }
+    }
+
+    /// <summary>
+    /// Déplacement ou survol d'un curseur : seuls les curseurs sont redessinés. Les courbes, gabarits, tirages et mesures
+    /// restent tels quels ; avant, tout était retracé (et le bandeau des mesures reconstruit) à chaque mouvement de souris,
+    /// d'où latence et clignotement sur les courbes à beaucoup de points.
+    /// </summary>
+    void RafraichirCurseurs()
+    {
+        var actif = _plot;
+        foreach (var pane in _panes)
+        {
+            if (pane.DessinCurseurs is not { } dessin) continue;
+            if (pane.TracesCurseurs.Count == 0 && !_cursors.Any(c => pane.Signaux.Contains(c.Noeud))) continue;
+            _plot = pane.Plot;   // AxeY et la conversion des pixels suivent le graphique dessiné
+            try { dessin(); pane.Plot.Refresh(); }
+            catch (Exception ex) { SignalerErreur(ex, "tracé des curseurs"); }
+            finally { _plot = actif; }
+        }
+    }
+
+    /// <summary>Phase déroulée (degrés) de V(nœud) sur les fréquences de l'analyse AC, mémorisée jusqu'au prochain tracé.</summary>
+    (double[] F, double[] Phase) PhaseCourbe(string noeud, Silx.Core.Raw.RawFile raw)
+    {
+        var cle = (_last, noeud);
+        if (!_phasesMemo.TryGetValue(cle, out var memo))
+        {
+            var r = Verification.Frequentielle(raw, Signaux.Vecteur(noeud, FusionAffichee)!.Value.Vecteur);
+            _phasesMemo[cle] = memo = (r.Frequences.ToArray(), Unwrap(r.Valeurs.ToArray().Select(z => z.Phase * 180 / Math.PI).ToArray()));
+        }
+        return memo;
+    }
+
+    /// <summary>
+    /// Trace une courbe de données. Abscisses croissantes et valeurs finies (cas courant : temps, fréquence, balayage montant) :
+    /// CourbeDecimee, qui ne parcourt que la partie visible et la réduit au rendu (premier, min, max, dernier par demi-pixel),
+    /// en trait lissé. Le coût du rendu dépend alors de la largeur du graphique, plus du nombre de points.
+    /// Sinon (balayage descendant, NaN) : ScatterLine.
+    /// </summary>
+    public static ScottPlot.IPlottable TracerCourbe(ScottPlot.Plot p, double[] xs, double[] ys, ScottPlot.Color couleur, float epaisseur,
+        string? legende = null, ScottPlot.LinePattern? motif = null, ScottPlot.IYAxis? axeY = null)
+    {
+        bool decimable = xs.Length >= 2 && xs.Length == ys.Length;
+        for (int i = 0; decimable && i < xs.Length; i++)
+            decimable = double.IsFinite(xs[i]) && double.IsFinite(ys[i]) && (i == 0 || xs[i] >= xs[i - 1]);
+        if (decimable)
+        {
+            var s = new CourbeDecimee(xs, ys); p.Add.Plottable(s);
+            s.Color = couleur; s.LineWidth = epaisseur;
+            if (legende != null) s.LegendText = legende;
+            if (motif is { } m) s.LinePattern = m;
+            if (axeY != null) s.Axes.YAxis = axeY;
+            return s;
+        }
+        var sc = p.Add.ScatterLine(xs, ys);
+        sc.Color = couleur; sc.LineWidth = epaisseur;
+        if (legende != null) sc.LegendText = legende;
+        if (motif is { } m2) sc.LinePattern = m2;
+        if (axeY != null) sc.Axes.YAxis = axeY;
+        return sc;
     }
 
     // ───────────────────────── vue bruit ─────────────────────────
@@ -890,10 +971,8 @@ public sealed partial class MainWindow
             if (!_bruit.TryGetValue(n, out var cb) || cb.F.Length == 0) continue;
             var color = CouleurSignal(n, pane.Signaux.IndexOf(n));
             var xs = cb.F.Select(Math.Log10).ToArray();
-            var so = p.Add.ScatterLine(xs, cb.Sortie.Select(DbBruit).ToArray());
-            so.LegendText = $"bruit en sortie {NomSignal(n)}"; so.LineWidth = (float)Parametres.Courant.EpaisseurCourbes; so.Color = color;
-            var en = p.Add.ScatterLine(xs, cb.Entree.Select(DbBruit).ToArray());
-            en.LegendText = $"ramené à l'entrée"; en.LineWidth = 1.5f; en.Color = color.WithAlpha(0.6); en.LinePattern = ScottPlot.LinePattern.Dashed;
+            TracerCourbe(p, xs, cb.Sortie.Select(DbBruit).ToArray(), color, (float)Parametres.Courant.EpaisseurCourbes, $"bruit en sortie {NomSignal(n)}");
+            TracerCourbe(p, xs, cb.Entree.Select(DbBruit).ToArray(), color.WithAlpha(0.6), 1.5f, "ramené à l'entrée", ScottPlot.LinePattern.Dashed);
             // Une densité nulle (nœud tenu par une source idéale) ne fixe pas l'échelle.
             foreach (var y in cb.Sortie.Concat(cb.Entree).Where(v => v > 1e-25).Select(DbBruit)) { yMin = Math.Min(yMin, y); yMax = Math.Max(yMax, y); }
             xLo = Math.Min(xLo, xs[0]); xHi = Math.Max(xHi, xs[^1]);
@@ -939,12 +1018,11 @@ public sealed partial class MainWindow
         int idx = 0;
         foreach (var n in nodes.Take(8))
         {
-            var (t, y) = Verification.Courbe(AnalyseKind.Transitoire, raw, n, FusionAffichee);
-            var (f, db) = Spectre.Calculer(t, y);
+            // Spectre mémorisé (CourbeAffichee) : la FFT n'est plus recalculée à chaque mouvement de curseur.
             var color = CouleurSignal(n, pane.Signaux.IndexOf(n)); idx++;
-            if (f.Length == 0) continue;
-            var sc = p.Add.ScatterLine(f.Select(Math.Log10).ToArray(), db);
-            sc.LegendText = $"|{NomSignal(n)}| (dB)"; sc.LineWidth = (float)Math.Max(1, Parametres.Courant.EpaisseurCourbes * 0.7); sc.Color = color;
+            if (CourbeAffichee(n) is not { } spectre) continue;
+            var (f, db) = spectre;
+            TracerCourbe(p, f.Select(Math.Log10).ToArray(), db, color, (float)Math.Max(1, Parametres.Courant.EpaisseurCourbes * 0.7), $"|{NomSignal(n)}| (dB)");
             yMax = Math.Max(yMax, db.Max()); xLo = Math.Min(xLo, Math.Log10(f[0])); xHi = Math.Max(xHi, Math.Log10(f[^1]));
         }
         p.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic

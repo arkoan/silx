@@ -257,8 +257,7 @@ public partial class MainWindow
                 if (estompe)
                 {
                     // Estompé : simplement grisé, trait fin.
-                    var sc = p.Add.ScatterLine(xs, c.Y); sc.Axes.YAxis = axe;
-                    sc.Color = gris.WithAlpha(sombre ? 0.35 : 0.3); sc.LineWidth = 1f;
+                    TracerCourbe(p, xs, c.Y, gris.WithAlpha(sombre ? 0.35 : 0.3), 1f, axeY: axe);
                 }
                 else avant.Add((xs, c.Y, teinte, false, axe));
             }
@@ -266,7 +265,7 @@ public partial class MainWindow
         // Courbes mises en avant par-dessus les grisées ; celle survolée plus épaisse.
         foreach (var (xs, ys, teinte, survole, axe) in avant)
         {
-            var sc = p.Add.ScatterLine(xs, ys); sc.Axes.YAxis = axe; sc.Color = teinte; sc.LineWidth = survole ? 3f : 1.6f;
+            TracerCourbe(p, xs, ys, teinte, survole ? 3f : 1.6f, axeY: axe);
         }
         if (_tirageChoisi is { Erreur: null } choisi)
         {
@@ -275,7 +274,7 @@ public partial class MainWindow
                 if (choisi.Courbes.TryGetValue(n, out var c) || choisi.Courbes.TryGetValue(n.ToUpperInvariant(), out c))
                 {
                     var xs = c.X.Select(X).ToArray();
-                    var sc = p.Add.ScatterLine(xs, c.Y); sc.Axes.YAxis = AxeY(n); sc.Color = bleu; sc.LineWidth = 2.8f;
+                    TracerCourbe(p, xs, c.Y, bleu, 2.8f, axeY: AxeY(n));
                     var lt = p.Add.Text(choisi.Tirage.Libelle, xs[^1], c.Y[^1]); lt.Axes.YAxis = AxeY(n);
                     lt.LabelFontColor = ScottPlot.Colors.White; lt.LabelBackgroundColor = bleu; lt.LabelFontSize = 11; lt.LabelBold = true;
                     lt.LabelAlignment = ScottPlot.Alignment.LowerRight; lt.LabelOffsetY = -6; lt.LabelPadding = 3;

@@ -37,6 +37,10 @@ public sealed partial class MainWindow : Window
         public required Border Frame { get; init; }
         /// <summary>Bandeau des mesures automatiques sous le graphique.</summary>
         public WrapPanel Mesures { get; } = new() { Margin = new Thickness(10, 0, 10, 2) };
+        /// <summary>Éléments des curseurs posés au dernier tracé : retirés seuls quand un curseur bouge.</summary>
+        public List<ScottPlot.IPlottable> TracesCurseurs { get; } = new();
+        /// <summary>Redessine les curseurs de ce graphique (et le tableau s'il est actif) sans retracer les courbes.</summary>
+        public Action? DessinCurseurs { get; set; }
     }
     readonly List<Pane> _panes = new();
     Pane? _active;
@@ -101,7 +105,7 @@ public sealed partial class MainWindow : Window
     public void SetZoomWindowMode(bool on) { _zoomMode = on; _cursorMode = false; RefreshPlotToolbar(); }
     public Control Readout => _readout;
     public Border PuceCourbes => _puceCourbes;
-    public bool PhaseTracee => _plot.Plot.Axes.Right.IsVisible && _plot.Plot.GetPlottables().OfType<ScottPlot.Plottables.Scatter>().Any(sc => sc.Axes.YAxis == _plot.Plot.Axes.Right);
+    public bool PhaseTracee => _plot.Plot.Axes.Right.IsVisible && _plot.Plot.GetPlottables().Where(pl => pl is ScottPlot.Plottables.Scatter or CourbeDecimee).Any(pl => pl.Axes.YAxis == _plot.Plot.Axes.Right);
     public bool PlanDeTestVisible => _benchPanel.IsEffectivelyVisible;
     public bool ProprietesVisibles => _blocProps.IsEffectivelyVisible;
     public int LignesPlan => _gabarits.Children.OfType<Button>().Count();
@@ -252,6 +256,8 @@ public sealed partial class MainWindow : Window
 
     public EtudeModel EtudeCourante => _etude;
     public AvaPlot PlotControl => _plot;
+    /// <summary>Bandeau des mesures automatiques du graphique actif (tests).</summary>
+    public WrapPanel BandeauMesures => (_active ?? _panes[0]).Mesures;
     public IReadOnlyList<IReadOnlyList<string>> SignauxGraphiques => _panes.Select(p => (IReadOnlyList<string>)p.Signaux).ToList();
     public SchematicCanvas Canevas => _canvas;
     public void AjouterGraphique() => AddPane();

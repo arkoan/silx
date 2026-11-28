@@ -132,6 +132,48 @@ public class UiTests
         Assert.Equal(Silx.Mesures.Gabarits.Verdict.Pass, r.Verdict);
     }
 
+    /// <summary>
+    /// Glisser un curseur ne retrace pas les courbes : mêmes objets avant et après, et le bandeau des mesures n'est pas
+    /// reconstruit (c'était la cause du clignotement sur les courbes à beaucoup de points). Courbes décimées au rendu (CourbeDecimee).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Glisser_un_curseur_ne_retrace_pas_les_courbes()
+    {
+        var w = new MainWindow { Width = 1440, Height = 900 }; w.Show();
+        await w.SimulateAsync();
+        w.SetModeTest(false);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var plot = w.PlotControl;
+        Point Ecran(double tMs, double v)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs(); w.CaptureRenderedFrame();
+            var px = plot.Plot.GetPixel(new ScottPlot.Coordinates(tMs, v));
+            return plot.TranslatePoint(new Point(px.X / plot.DisplayScale, px.Y / plot.DisplayScale), w)!.Value;
+        }
+        w.SetCursorMode(true);
+        w.MouseDown(Ecran(3.7, 0.3), Avalonia.Input.MouseButton.Left); w.MouseUp(Ecran(3.7, 0.3), Avalonia.Input.MouseButton.Left);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.SetCursorMode(false);
+        Assert.Single(w.Curseurs);
+        var courbes = plot.Plot.GetPlottables().OfType<CourbeDecimee>().ToList();
+        Assert.NotEmpty(courbes);
+        var mesures = w.BandeauMesures.Children.ToList();
+        Assert.NotEmpty(mesures);
+
+        w.MouseMove(Ecran(3.7, 0.5)); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.MouseDown(Ecran(3.7, 0.5), Avalonia.Input.MouseButton.Left);
+        foreach (var t in new[] { 4.2, 4.8, 5.5, 6.0 }) { w.MouseMove(Ecran(t, 0.5)); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
+        w.MouseUp(Ecran(6, 0.5), Avalonia.Input.MouseButton.Left);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(6e-3, w.Curseurs[0].X, 1e-4);
+        Assert.Equal(courbes, plot.Plot.GetPlottables().OfType<CourbeDecimee>().ToList());   // mêmes instances
+        Assert.Equal(mesures, w.BandeauMesures.Children.ToList());
+        // Un seul jeu d'éléments de curseur dans le graphique (les anciens sont bien retirés).
+        Assert.Single(plot.Plot.GetPlottables().OfType<ScottPlot.Plottables.VerticalLine>());
+        Assert.True(w.Readout.IsVisible);
+    }
+
     /// <summary>Deux curseurs posés sur V(OUT) : ils suivent la courbe et le tableau donne Δt, ΔV et 1/Δt.</summary>
     [AvaloniaFact]
     public async Task Curseurs_A_et_B_et_ecarts()
