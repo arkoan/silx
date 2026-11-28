@@ -379,7 +379,8 @@ public sealed partial class MainWindow
             e.Handled = true; _dragVertex = hv; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
             return;
         }
-        if (SaisieCurseur(e.GetPosition(_plot)) is { } hc)
+        // Double-clic : la ligne horizontale d'un curseur (qui barre tout le graphique) ne masque pas la courbe dessous.
+        if (SaisieCurseur(e.GetPosition(_plot)) is { } hc && !(e.ClickCount >= 2 && hc.P == PartieCurseur.Horizontale))
         {
             e.Handled = true; _dragCursor = hc.C; _partieSaisie = hc.P; _aimant = null; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
             if (ToucheAimant(e.KeyModifiers)) DeplacerCurseur(hc.C, e.GetPosition(_plot), true);
