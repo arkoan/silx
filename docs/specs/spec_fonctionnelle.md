@@ -7,6 +7,7 @@ Logiciel de saisie de schéma et de simulation de circuits électroniques
 - un véritable éditeur de schéma graphique avec gestion de symboles et
   bibliothèques de modèles,
 - un moteur de simulation SPICE éprouvé (ngspice) comme socle de calcul,
+  en **simulation mixte** analogique et numérique de base (XSPICE),
 - une orchestration de campagnes de tests paramétriques et statistiques,
 - une couche d'assistance par IA (via MCP) couvrant quatre rôles distincts :
   interprétation d'intention, exécution de tests, analyse/rapport, assistance
@@ -17,7 +18,8 @@ et explique un socle de calcul déterministe (ngspice + bibliothèque de mesures
 
 ## 2. Utilisateurs cibles
 
-- Ingénieur électronicien individuel (hobbyiste avancé, freelance, PME)
+- Ingénieurs électroniciens de **bureau d'étude** (cible principale), ainsi que
+  l'ingénieur individuel (freelance, PME, hobbyiste avancé)
 - Besoin : concevoir, simuler, caractériser, documenter un design sans
   lourdeur d'outillage industriel (Cadence, etc.), avec un gain de temps
   apporté par l'IA sur les tâches répétitives (définition de gabarits,
@@ -87,6 +89,8 @@ Le logiciel est un véritable outil de **saisie de schéma électronique**
 ### 3.2 Moteur de simulation
 - Backend ngspice (CLI dans un premier temps, `libngspice` si besoin de perf)
 - Types d'analyse supportés : DC, AC, Transient, Noise, FFT
+- **Simulation mixte de base (v1)** : composants numériques XSPICE (portes, bascules) et
+  ponts A/N et N/A, simulés avec l'analogique dans la même netlist ngspice
 - **Analyse DC** — **faite** :
   - *Caractéristique de transfert* (.dc) : un banc dont le premier stimulus a la forme « **balayage DC** » (de, à,
     pas ; enregistrée `DCSWEEP(de à pas)`, écrite « DC de » + `.dc` dans la netlist ; 10 000 points au plus, pas
@@ -313,7 +317,8 @@ Chaque démo est conforme sous ngspice (test automatique).
 
 ## 4. Hors périmètre (v1)
 
-- Simulation numérique/mixte avancée (FPGA, VHDL-AMS)
+- Simulation numérique/mixte avancée (Verilog, FPGA, VHDL-AMS, numérique complexe) —
+  le mixte de base XSPICE (§3.2) fait partie de la v1
 - PCB layout, routage
 - Simulation EM/RF 3D
 - Édition de schéma hiérarchique multi-feuilles complexe (sous-circuits
