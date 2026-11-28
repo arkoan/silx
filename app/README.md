@@ -62,7 +62,12 @@ curseur sur le point remarquable le plus proche, marqué d'un petit cercle et d'
 ligne verticale → passages à 0 (0 dB et −3 dB sous le gain BF, phase −180° en Bode), intersections avec une autre courbe du même
 axe, fronts des signaux logiques (mi-excursion) ; ligne horizontale → maxima et minima marqués, intersections, niveau de l'autre
 curseur (mesure d'une période) ; point → tous. Les points sont calculés sur les données complètes, l'aimant agit à 12 px près
-et ignore les bosses de moins de 4 px, il suit donc le zoom. FFT et bruit : pics et intersections seulement. Le tableau en bas à droite donne t/f et la valeur en A et B, et B−A (Δt, ΔV, 1/Δt ; en Bode : gain, phase, rapport de fréquences, Δφ et pente dB/déc).
+et ignore les bosses de moins de 4 px, il suit donc le zoom. FFT et bruit : pics et intersections seulement. Un double-clic sur le point d'un curseur le supprime.
+**Déphasage** : dès que deux courbes portent un curseur, le tableau ajoute « Entre courbes » : Δt entre leurs curseurs A et
+φ = −360° · Δt / T (négatif = retard, ramené dans ]−180° ; 180°]), T = écart A–B de la référence s'ils y sont posés, sinon sa
+période mesurée ; en Bode, écarts de gain et de phase à la fréquence du curseur de référence. Référence : la première courbe à
+curseur, ou celle dont on clique le nom dans le tableau. Le bandeau des mesures donne aussi « φ/référence » sans curseur
+(fondamentale projetée sur un nombre entier de périodes du régime établi). Le tableau en bas à droite donne t/f et la valeur en A et B, et B−A (Δt, ΔV, 1/Δt ; en Bode : gain, phase, rapport de fréquences, Δφ et pente dB/déc).
 
 ## Fils élastiques
 

@@ -179,4 +179,29 @@ public partial class MainWindow
         t.LabelOffsetX = droite ? -10 : 10; t.LabelOffsetY = haut ? 10 : -10;
         garder(t);
     }
+
+    // Déphasage entre courbes : référence choisie (clic dans le tableau des curseurs), sinon la première courbe à curseur,
+    // sinon V(IN) si elle est tracée, sinon la première courbe.
+    string? _refDephasage;
+    public string? ReferenceDephasage => _refDephasage;
+    /// <summary>Textes du tableau des curseurs, ligne par ligne (tests).</summary>
+    public IEnumerable<string> LignesTableauCurseurs => _readout.Child is Avalonia.Controls.Grid g
+        ? g.Children.OfType<Avalonia.Controls.TextBlock>().GroupBy(Avalonia.Controls.Grid.GetRow).Select(r => string.Join(" | ", r.OrderBy(Avalonia.Controls.Grid.GetColumn).Select(t => t.Text)))
+        : [];
+    public void ChoisirReferenceDephasage(string noeud) { _refDephasage = noeud; RefreshPlot(keepLimits: true); }
+
+    string RefDephasage(IReadOnlyList<string> courbes)
+    {
+        if (_refDephasage != null && courbes.Contains(_refDephasage)) return _refDephasage;
+        if (_cursors.FirstOrDefault(c => courbes.Contains(c.Noeud)) is { } c0) return c0.Noeud;
+        return courbes.Contains("IN") ? "IN" : courbes[0];
+    }
+
+    /// <summary>Période de la référence : écart A–B s'ils sont tous deux posés dessus, sinon période mesurée (régime établi).</summary>
+    double? PeriodeReference(string noeud)
+    {
+        var mine = _cursors.Where(c => c.Noeud == noeud).ToList();
+        if (mine.Count == 2 && Math.Abs(mine[1].X - mine[0].X) > 0) return Math.Abs(mine[1].X - mine[0].X);
+        return CourbeAffichee(noeud) is { } c ? Dephasage.Periode(c.X, c.Y) : null;
+    }
 }
