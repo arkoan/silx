@@ -188,7 +188,7 @@ public static class Campagnes
         var fusion = banc.Fusion(circuit.Schema);
         var plan = Plan(c, fusion, out var avert);
         var resultats = new ResultatTirage[plan.Count];
-        int faits = 0;
+        int faits = 0, dernierPct = -1;
         using var porte = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount));
         // Chaque tirage tourne sur le pool de threads (Task.Run) : lancé depuis l'interface, les suites des await
         // (lecture du .raw, extraction et réduction des courbes, mesures) ne reviennent plus sur le fil de l'interface.
@@ -209,7 +209,14 @@ public static class Campagnes
                 resultats[t.Index] = new ResultatTirage(t, r.Nombre == 0 ? Verdict.Pass : r.Global,
                     r.Criteres.ToDictionary(x => x.Critere, x => x.Resultat), r.Traces.ToDictionary(x => x.Gabarit, x => x.Resultat), courbes, r.Erreur);
             }
-            finally { porte.Release(); progression?.Report(Interlocked.Increment(ref faits)); }
+            finally
+            {
+                porte.Release();
+                // Progression au pour-cent près : chaque compte rendu est posté au fil de l'interface, et des milliers de
+                // tirages rapides (machine à beaucoup de cœurs) l'inondaient au point de retarder l'affichage et « Interrompre ».
+                int n = Interlocked.Increment(ref faits), pct = (int)(100L * n / plan.Count);
+                if (n == plan.Count || Interlocked.Exchange(ref dernierPct, pct) != pct) progression?.Report(n);
+            }
         }, ct)).ToList();
         await Task.WhenAll(taches);
         return new ResultatCampagne(c.Mode, c.Cible, resultats, Statistiques(banc, resultats), avert);
