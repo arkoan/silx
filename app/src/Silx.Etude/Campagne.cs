@@ -190,7 +190,10 @@ public static class Campagnes
         var resultats = new ResultatTirage[plan.Count];
         int faits = 0;
         using var porte = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount));
-        var taches = plan.Select(async t =>
+        // Chaque tirage tourne sur le pool de threads (Task.Run) : lancé depuis l'interface, les suites des await
+        // (lecture du .raw, extraction et réduction des courbes, mesures) ne reviennent plus sur le fil de l'interface.
+        // Sur une machine à beaucoup de cœurs, ces suites saturaient le fil de l'interface pendant toute la campagne.
+        var taches = plan.Select(t => Task.Run(async () =>
         {
             await porte.WaitAsync(ct);
             try
@@ -207,7 +210,7 @@ public static class Campagnes
                     r.Criteres.ToDictionary(x => x.Critere, x => x.Resultat), r.Traces.ToDictionary(x => x.Gabarit, x => x.Resultat), courbes, r.Erreur);
             }
             finally { porte.Release(); progression?.Report(Interlocked.Increment(ref faits)); }
-        }).ToList();
+        }, ct)).ToList();
         await Task.WhenAll(taches);
         return new ResultatCampagne(c.Mode, c.Cible, resultats, Statistiques(banc, resultats), avert);
     }
