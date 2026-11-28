@@ -56,7 +56,13 @@ s'affichent sur les graphiques qui contiennent leur signal.
 
 Schéma (barre du haut) et courbes (barre des courbes) : zoom +, zoom −, tout voir, zoom sur une fenêtre (tracer un rectangle).
 Curseurs : activer l'icône curseurs, choisir le signal, cliquer pour poser A puis B (deux par courbe) ; ils suivent la courbe
-et se glissent. Le tableau en bas à droite donne t/f et la valeur en A et B, et B−A (Δt, ΔV, 1/Δt ; en Bode : gain, phase, rapport de fréquences, Δφ et pente dB/déc).
+et se glissent par leur point, leur ligne verticale (on change l'instant) ou leur ligne horizontale (on change le niveau : le point
+glisse le long de la courbe jusqu'à ce niveau, ou s'arrête au sommet). **Aimant** : glisser avec Cmd (Ctrl hors macOS) cale le
+curseur sur le point remarquable le plus proche, marqué d'un petit cercle et d'une étiquette, selon la partie tenue :
+ligne verticale → passages à 0 (0 dB et −3 dB sous le gain BF, phase −180° en Bode), intersections avec une autre courbe du même
+axe, fronts des signaux logiques (mi-excursion) ; ligne horizontale → maxima et minima marqués, intersections, niveau de l'autre
+curseur (mesure d'une période) ; point → tous. Les points sont calculés sur les données complètes, l'aimant agit à 12 px près
+et ignore les bosses de moins de 4 px, il suit donc le zoom. FFT et bruit : pics et intersections seulement. Le tableau en bas à droite donne t/f et la valeur en A et B, et B−A (Δt, ΔV, 1/Δt ; en Bode : gain, phase, rapport de fréquences, Δφ et pente dB/déc).
 
 ## Fils élastiques
 

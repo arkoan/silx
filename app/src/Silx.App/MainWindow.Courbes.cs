@@ -48,7 +48,7 @@ public sealed partial class MainWindow
 
 
         var curs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
-        _cursorBtn = Icones.Button(Icones.Curseurs, "Curseurs : cliquer sur le graphique pour poser A puis B sur le signal choisi ; glisser un curseur pour le déplacer", () => { _cursorMode = !_cursorMode; _zoomMode = false; RefreshPlotToolbar(); }, 17);
+        _cursorBtn = Icones.Button(Icones.Curseurs, "Curseurs : cliquer sur le graphique pour poser A puis B sur le signal choisi ; glisser un curseur pour le déplacer (⌘ : aimant sur les points remarquables)", () => { _cursorMode = !_cursorMode; _zoomMode = false; RefreshPlotToolbar(); }, 17);
         // Plus de mode curseurs : double-clic sur une courbe, ou touches A et B sous la souris.
         curs.Children.Add(Icones.Button(Icones.Croix, "Curseurs : double-clic sur une courbe, ou touches A et B avec la souris sur le graphique ; glisser pour déplacer. Cette croix les retire tous.", () => { _cursors.Clear(); RefreshPlot(keepLimits: true); }, 14));
 
@@ -379,9 +379,10 @@ public sealed partial class MainWindow
             e.Handled = true; _dragVertex = hv; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
             return;
         }
-        if (CursorAt(e.GetPosition(_plot)) is { } hc)
+        if (SaisieCurseur(e.GetPosition(_plot)) is { } hc)
         {
-            e.Handled = true; _dragCursor = hc; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
+            e.Handled = true; _dragCursor = hc.C; _partieSaisie = hc.P; _aimant = null; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
+            if (ToucheAimant(e.KeyModifiers)) DeplacerCurseur(hc.C, e.GetPosition(_plot), true);
             return;
         }
         // Campagne : un clic sur la courbe d'un tirage la met en avant avec sa valeur (re-clic : désélection).
@@ -397,8 +398,9 @@ public sealed partial class MainWindow
             if (mine.Count < 2) { c = new Curseur { Noeud = sig, Nom = mine.Any(m => m.Nom == 'A') ? 'B' : 'A' }; _cursors.Add(c); }
             else c = mine.OrderBy(m => Math.Abs(m.X - x)).First();
             c.X = ClampToCurve(c.Noeud, x);
-            _dragCursor = c; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
+            _dragCursor = c; _partieSaisie = PartieCurseur.Verticale; _aimant = null; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
             RefreshPlot(keepLimits: true);
+            if (ToucheAimant(e.KeyModifiers)) DeplacerCurseur(c, e.GetPosition(_plot), true);
         }
     }
 
@@ -419,8 +421,7 @@ public sealed partial class MainWindow
         }
         if (_dragCursor is { } dc)
         {
-            var nx = ClampToCurve(dc.Noeud, ToData(e).X);
-            if (nx != dc.X) { dc.X = nx; RafraichirCurseurs(); }
+            DeplacerCurseur(dc, e.GetPosition(_plot), ToucheAimant(e.KeyModifiers));
             e.Handled = true; return;
         }
         if (_dragVertex is { } dv)
@@ -442,12 +443,12 @@ public sealed partial class MainWindow
         var pos = e.GetPosition(_plot);
         SurvolerTirage(pos);
         var hit = _modeTest && !VueAnnexe ? VertexAt(pos) : null;
-        var hc = hit == null ? CursorAt(pos) : null;
-        if (!Nullable.Equals(hit, _hoverVertex) || hc != _hoverCursor)
+        var saisie = hit == null ? SaisieCurseur(pos) : null; var hc = saisie?.C;
+        if (!Nullable.Equals(hit, _hoverVertex) || hc != _hoverCursor || (saisie is { } s0 && s0.P != _partieSurvol))
         {
             bool sommet = !Nullable.Equals(hit, _hoverVertex);
-            _hoverVertex = hit; _hoverCursor = hc;
-            _plot.Cursor = hit != null ? new Cursor(StandardCursorType.SizeAll) : hc != null ? new Cursor(StandardCursorType.SizeWestEast) : _cursorMode || _zoomMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+            _hoverVertex = hit; _hoverCursor = hc; if (saisie is { } s1) _partieSurvol = s1.P;
+            _plot.Cursor = hit != null ? new Cursor(StandardCursorType.SizeAll) : saisie is { } s2 ? new Cursor(Pointeur(s2.P)) : _cursorMode || _zoomMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
             // Survol d'un curseur seul : les courbes restent telles quelles, seuls les curseurs changent d'aspect.
             if (sommet) RefreshPlot(keepLimits: true); else RafraichirCurseurs();
         }
@@ -473,7 +474,7 @@ public sealed partial class MainWindow
         }
         if (_dragCursor != null)
         {
-            _dragCursor = null; e.Pointer.Capture(null); e.Handled = true; _plot.UserInputProcessor.Enable();
+            _dragCursor = null; _aimant = null; e.Pointer.Capture(null); e.Handled = true; _plot.UserInputProcessor.Enable();
             RafraichirCurseurs();
             return;
         }
@@ -515,17 +516,6 @@ public sealed partial class MainWindow
         return ph[i - 1] + t * (ph[i] - ph[i - 1]);
     }
 
-    /// <summary>Curseur dont la ligne verticale passe sous le pointeur (à 6 px près).</summary>
-    Curseur? CursorAt(Point pos)
-    {
-        var sc = _plot.DisplayScale;
-        foreach (var c in _cursors.Where(c => ActiveSignals.Contains(c.Noeud)))
-        {
-            var px = _plot.Plot.GetPixel(new ScottPlot.Coordinates(XAff(c.X), 0));
-            if (Math.Abs(px.X / sc - pos.X) < 6) return c;
-        }
-        return null;
-    }
 
     /// <summary>Mesures automatiques par trace, sous le graphique : comme les mesures d'un oscilloscope.</summary>
     void RemplirMesures(Pane pane, Silx.Core.Raw.RawFile raw, List<string> nodes, Func<string, ScottPlot.Color> couleur)
@@ -869,6 +859,7 @@ public sealed partial class MainWindow
             bool haut = yc > yMin + 0.7 * (yMax - yMin);   // près du haut : étiquette sous le point
             lt.LabelAlignment = haut ? ScottPlot.Alignment.UpperRight : ScottPlot.Alignment.LowerRight; lt.LabelOffsetX = -6; lt.LabelOffsetY = haut ? 6 : -6; lt.LabelPadding = 3;
         }
+        DessinerAimant(p, pane, X, ColorOf, t => Garder(t));
     }
 
     /// <summary>

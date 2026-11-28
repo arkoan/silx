@@ -187,8 +187,11 @@ public sealed partial class MainWindow : Window
         _canvas.Probed += OnProbed;
         _canvas.DoubleClic += EditerSurPlace;
         _canvas.DoubleClicCircuit += EditerCircuitDepuisBanc;
+        // Cmd pressé ou relâché pendant le glisser d'un curseur : l'aimant s'active ou se coupe sans attendre un mouvement.
+        KeyUp += (_, e) => { if (_dragCursor is { } dc && EstToucheAimant(e.Key)) DeplacerCurseur(dc, _posPlot, false); };
         KeyDown += async (_, e) =>
         {
+            if (_dragCursor is { } dcur && EstToucheAimant(e.Key)) { DeplacerCurseur(dcur, _posPlot, true); return; }
             if (_drawing != null && e.Key is Key.Enter or Key.Escape) { e.Handled = true; EndDrawing(e.Key == Key.Enter); return; }
             if (e.Key == Key.F5 || (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Meta))) { e.Handled = true; await SimulateAsync(); }
             bool cmd = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control);
