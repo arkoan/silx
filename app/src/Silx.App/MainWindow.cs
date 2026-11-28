@@ -105,7 +105,7 @@ public sealed partial class MainWindow : Window
     public void SetZoomWindowMode(bool on) { _zoomMode = on; _cursorMode = false; RefreshPlotToolbar(); }
     public Control Readout => _readout;
     public Border PuceCourbes => _puceCourbes;
-    public bool PhaseTracee => _plot.Plot.Axes.Right.IsVisible && _plot.Plot.GetPlottables().Where(pl => pl is ScottPlot.Plottables.Scatter or ScottPlot.Plottables.SignalXY).Any(pl => pl.Axes.YAxis == _plot.Plot.Axes.Right);
+    public bool PhaseTracee => _plot.Plot.Axes.Right.IsVisible && _plot.Plot.GetPlottables().Where(pl => pl is ScottPlot.Plottables.Scatter or CourbeDecimee).Any(pl => pl.Axes.YAxis == _plot.Plot.Axes.Right);
     public bool PlanDeTestVisible => _benchPanel.IsEffectivelyVisible;
     public bool ProprietesVisibles => _blocProps.IsEffectivelyVisible;
     public int LignesPlan => _gabarits.Children.OfType<Button>().Count();

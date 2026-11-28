@@ -904,8 +904,9 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Trace une courbe de données. Abscisses croissantes et valeurs finies (cas courant : temps, fréquence, balayage montant) :
-    /// SignalXY, qui ne dessine que la partie visible et réduit chaque colonne de pixels à son min et son max. Le coût du
-    /// rendu dépend alors de la largeur du graphique, plus du nombre de points. Sinon (balayage descendant, NaN) : ScatterLine.
+    /// CourbeDecimee, qui ne parcourt que la partie visible et la réduit au rendu (premier, min, max, dernier par demi-pixel),
+    /// en trait lissé. Le coût du rendu dépend alors de la largeur du graphique, plus du nombre de points.
+    /// Sinon (balayage descendant, NaN) : ScatterLine.
     /// </summary>
     public static ScottPlot.IPlottable TracerCourbe(ScottPlot.Plot p, double[] xs, double[] ys, ScottPlot.Color couleur, float epaisseur,
         string? legende = null, ScottPlot.LinePattern? motif = null, ScottPlot.IYAxis? axeY = null)
@@ -915,8 +916,8 @@ public sealed partial class MainWindow
             decimable = double.IsFinite(xs[i]) && double.IsFinite(ys[i]) && (i == 0 || xs[i] >= xs[i - 1]);
         if (decimable)
         {
-            var s = p.Add.SignalXY(xs, ys);
-            s.Color = couleur; s.LineWidth = epaisseur; s.MarkerSize = 0;
+            var s = new CourbeDecimee(xs, ys); p.Add.Plottable(s);
+            s.Color = couleur; s.LineWidth = epaisseur;
             if (legende != null) s.LegendText = legende;
             if (motif is { } m) s.LinePattern = m;
             if (axeY != null) s.Axes.YAxis = axeY;
