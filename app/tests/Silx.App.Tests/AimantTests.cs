@@ -157,4 +157,35 @@ public class AimantTests
         Shot(w, "96-aimant-zero.png");
         w.MouseUp(Ecran(3.53, -0.6), MouseButton.Left, Cmd);
     }
+
+    /// <summary>FFT d'un sinus 1 kHz : glisser la ligne verticale (ou le point) avec Cmd près de 1 kHz cale le curseur sur le pic.</summary>
+    [AvaloniaFact]
+    public async Task Fft_ligne_verticale_avec_Cmd_se_cale_sur_le_pic()
+    {
+        var w = new MainWindow { Width = 1440, Height = 900 }; w.Show();
+        w.EtudeCourante.Bancs[0].Calque.Components.Single(c => c.Ref == "V1").Value = "SIN(0 1 1000 0)";
+        await w.SimulateAsync();
+        w.SetModeTest(false);
+        w.AfficherFft(true);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs(); w.CaptureRenderedFrame();
+        var plot = w.PlotControl;
+        Point Ecran(double f, double db)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs(); w.CaptureRenderedFrame();
+            var px = plot.Plot.GetPixel(new ScottPlot.Coordinates(Math.Log10(f), db));
+            return plot.TranslatePoint(new Point(px.X / plot.DisplayScale, px.Y / plot.DisplayScale), w)!.Value;
+        }
+        var l = plot.Plot.Axes.GetLimits();
+        double yBas = l.Bottom + 0.5 * (l.Top - l.Bottom);
+        w.SetCursorMode(true); Clic(w, Ecran(5000, -10)); w.SetCursorMode(false);
+        var a = w.Curseurs.First();
+        // Ligne verticale, saisie loin du point, glissée vers 1,04 kHz avec Cmd : pic du fondamental à 1 kHz.
+        w.MouseMove(Ecran(a.X, yBas)); w.MouseDown(Ecran(a.X, yBas), MouseButton.Left);
+        Assert.Equal(PartieCurseur.Verticale, w.PartieSaisie);
+        w.MouseMove(Ecran(1040, yBas), Cmd); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("pic", w.Aimant?.Etiquette);
+        Assert.InRange(a.X, 940, 1060);
+        Shot(w, "98-aimant-fft.png");
+        w.MouseUp(Ecran(1040, yBas), MouseButton.Left, Cmd);
+    }
 }

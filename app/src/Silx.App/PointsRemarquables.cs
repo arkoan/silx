@@ -154,7 +154,8 @@ public sealed class PointsRemarquables
     /// <summary>
     /// Extremum marqué dont l'abscisse est dans [x0, x1] : le plus haut (ou plus bas) point de l'intervalle, retenu
     /// seulement si, de part et d'autre, la courbe s'en écarte d'au moins <paramref name="proeminence"/> avant de le
-    /// dépasser (ou atteint le bout des données). Le bruit et les pentes ne donnent donc rien. Un plateau rend son milieu.
+    /// dépasser (ou atteint le bout des données). Le bruit ne donne rien ; une pente qui sort de l'intervalle mène au sommet
+    /// voisin. Un plateau rend son milieu.
     /// </summary>
     public Passage? Extremum(double x0, double x1, bool max, double proeminence)
     {
@@ -162,7 +163,24 @@ public sealed class PointsRemarquables
         int i0 = Indice(x0), i1 = Dernier(x1);
         if (i1 < i0) return null;
         int k = ArgExtremum(i0, i1, max);
-        double s = max ? 1 : -1, yk = Y[k];
+        double s = max ? 1 : -1;
+        // Sur un bord de l'intervalle, la courbe monte encore au-dehors : on grimpe jusqu'au sommet voisin
+        // (spectre à raies espacées, peu de points). L'appelant juge ensuite la distance au pointeur.
+        // Les bosses du bruit plus petites que la proéminence ne l'arrêtent pas.
+        int Grimper(int depart, int pas)
+        {
+            int best = depart;
+            for (int j = depart + pas; j >= 0 && j < Y.Length; j += pas)
+            {
+                if (s * (Y[j] - Y[best]) > 0) best = j;
+                else if (s * (Y[best] - Y[j]) >= proeminence) break;
+            }
+            return best;
+        }
+        // Bord à moins d'une proéminence du maximum trouvé : ce n'est pas un vrai sommet intérieur, on poursuit dehors.
+        if (i1 < Y.Length - 1 && s * (Y[k] - Y[i1]) < proeminence && Grimper(i1, 1) is int dr && s * (Y[dr] - Y[k]) > 0) k = dr;
+        else if (i0 > 0 && s * (Y[k] - Y[i0]) < proeminence && Grimper(i0, -1) is int ga && s * (Y[ga] - Y[k]) > 0) k = ga;
+        double yk = Y[k];
         // Plateau : on prend son milieu.
         int a = k, b = k;
         while (a > 0 && Y[a - 1] == yk) a--;
@@ -178,7 +196,7 @@ public sealed class PointsRemarquables
             return true;                          // bout des données
         }
         if (!Cote(a - 1, -1) || !Cote(b + 1, 1)) return null;
-        int m = (a + b) / 2;
+        int m = (a + b) / 2;   // milieu du plateau
         double xm = a == b ? X[k] : (X[a] + X[b]) / 2;
         return new Passage(xm, Y[m], max);
     }

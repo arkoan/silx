@@ -101,8 +101,17 @@ public partial class MainWindow
         if (!pts.Logique)
         {
             double prom = ProeminencePx * YParPixel(n, yPx);
-            if (pts.Extremum(x0, x1, true, prom) is { } mx) res.Add((mx.X, mx.Y, "max", false, true));
-            if (pts.Extremum(x0, x1, false, prom) is { } mn) res.Add((mn.X, mn.Y, "min", false, true));
+            // Spectre (FFT, bruit) : un pic est aussi une fréquence remarquable, donc la ligne verticale s'y cale ;
+            // les creux entre raies n'ont pas d'intérêt.
+            if (VueAnnexe)
+            {
+                if (pts.Extremum(x0, x1, true, prom) is { } pic) res.Add((pic.X, pic.Y, "pic", true, true));
+            }
+            else
+            {
+                if (pts.Extremum(x0, x1, true, prom) is { } mx) res.Add((mx.X, mx.Y, "max", false, true));
+                if (pts.Extremum(x0, x1, false, prom) is { } mn) res.Add((mn.X, mn.Y, "min", false, true));
+            }
         }
         var axe = AxeY(n);
         foreach (var m in ActiveSignals)
