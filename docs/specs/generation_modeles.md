@@ -1,6 +1,6 @@
 # Chapitre de spécification : génération de modèles de simulation par prompt à partir d'une datasheet
 
-Statut : proposition, à valider.
+Statut : jalon M0 (diode) réalisé le 2026-11-29 (voir §14) ; le reste du chapitre est une proposition.
 Prolonge `assistant_documents.md` (ingestion des datasheets, paramètres typés,
 citations, calculs outillés) et s'appuie sur la bibliothèque de mesures, le
 socle ngspice et le mixte de base XSPICE déjà décidé pour la v1.
@@ -434,3 +434,23 @@ Les jalons M0 et M1 partagent le socle documentaire des jalons J0 à J2 de
 4. **Modèle officiel** : faut-il que Silx refuse de générer un modèle quand
    un modèle officiel est présent dans la bibliothèque, ou seulement le
    proposer en premier (option retenue ici) ?
+
+## 14. État d'avancement : jalon M0 (diode)
+
+Réalisé : fiche de datasheet typée (`Silx.Etude/Datasheet`), extraction déterministe (Shockley, capacité de jonction,
+Nelder-Mead à départ fixé), calage de TT par simulation du recouvrement, génération du `.model D` avec provenance, validation
+par simulation contre chaque valeur (Vf, Cj, Trr, Vbr ; Ir en informatif) et rapport d'écarts ; fenêtre de saisie manuelle
+dans l'application ; outils MCP `describe_datasheet_format`, `generate_diode_model`, `save_model` ; Skill `modele-depuis-datasheet`.
+
+Choix d'architecture pour la lecture du PDF : **la fiche est l'interface unique** entre le document et Silx. Trois voies la
+remplissent : la saisie manuelle (faite), l'IA connectée par MCP qui lit le PDF avec ses propres moyens (faite : l'outil
+`generate_diode_model` prend les valeurs, la page et la citation), et un fournisseur d'IA configuré par l'utilisateur avec sa
+clé d'API (prévu : implémentation de `IExtracteurDatasheet`, qui réutilise `ConsigneExtraction` et le format de la fiche). Le
+cœur ne fait confiance à aucune des trois : il contrôle la fiche (unités, plausibilité, conditions) et valide le modèle par
+simulation. Ce qui reste à construire pour le chapitre « documents » : vérification d'une citation contre le texte du PDF
+(`verify_citation`), extraction de texte et de tableaux intégrée.
+
+Hypothèses ajoutées par M0 : **[G10]** N = 1,5, Vj = 0,7 V et M = 0,5 par défaut quand les valeurs ne les déterminent pas ;
+**[G11]** trr est mesuré du passage par zéro du courant à son retour à Irr (10 % de Ir par défaut) dans un essai If → −Ir sur
+Rl (100 Ω par défaut), faute de définition unique dans les documents ; **[G12]** le modèle est calé et simulé à la température
+de la fiche (25 °C par défaut) ; **[G13]** tolérances de validation : Vf et Vbr ±5 %, Cj et trr ±15 %.

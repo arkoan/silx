@@ -56,6 +56,19 @@ public sealed class SessionSilx
     /// <summary>Retire un projet sans prévenir (onglet fermé par l'utilisateur).</summary>
     public void Retirer(ProjetCharge p) => _projets.TryRemove(p.Id, out _);
 
+    // ── modèles générés depuis une datasheet ──
+
+    /// <summary>Bibliothèque de composants de l'utilisateur ; en mode direct, celle de l'application (même objet, palette à jour).</summary>
+    public BibliothequeComposants Bibliotheque { get => _bibliotheque ??= BibliothequeComposants.Charger(BibliothequeComposants.DossierParDefaut()); set => _bibliotheque = value; }
+    BibliothequeComposants? _bibliotheque;
+    /// <summary>Modèles générés dans cette session et pas encore enregistrés (m1, m2…) : on les enregistre après accord de l'utilisateur.</summary>
+    public ConcurrentDictionary<string, Silx.Etude.Datasheet.ModeleGenere> ModelesGeneres { get; } = new(StringComparer.OrdinalIgnoreCase);
+    int _compteurModeles;
+    public string NouvelIdModele() => "m" + Interlocked.Increment(ref _compteurModeles);
+    /// <summary>Modèle enregistré dans la bibliothèque : l'application rafraîchit sa palette.</summary>
+    public event Action<DefinitionComposant>? ModeleEnregistre;
+    public void SignalerModeleEnregistre(DefinitionComposant d) => ModeleEnregistre?.Invoke(d);
+
     // ── projets ──
 
     public ProjetCharge Ouvrir(string chemin)

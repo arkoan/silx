@@ -85,6 +85,16 @@ broches, et relier une broche du modèle à une broche du symbole (cliquer l'une
 l'ordre des broches du modèle. Bibliothèque : un fichier `.silxcomp` (JSON) par composant dans `~/Documents/Silx/Composants`
 (ou `SILX_COMPOSANTS`). Conception : `docs/specs/fils_elastiques_composants_spice.md`.
 
+## Modèle de diode depuis une datasheet
+
+Menu *Composants → Modèle de diode depuis une datasheet…* : on recopie les lignes du tableau des caractéristiques du document
+(Vf avec If, Cj avec Vr et f, Trr, Vbr, Ir ; notation ingénieur, min / typ / max séparés, page). **Générer et valider** calcule
+les paramètres (Is, N, Rs par Shockley ; Cjo, Vj, M par la loi de jonction ; Tt par calage du recouvrement simulé), génère le
+`.model D`, le simule avec ngspice dans les conditions de la datasheet et affiche le rapport d'écarts ligne par ligne, avec les
+paramètres non calibrés (valeurs par défaut du gabarit). **Enregistrer** met le composant dans la bibliothèque (catégorie
+Diode) avec sa provenance dans ses notes ; la fiche saisie est écrite à côté (`.fiche.json`). Une IA connectée par MCP remplit
+la même fiche (voir `mcp/README.md`). Code : `src/Silx.Etude/Datasheet/`, fenêtre `FenetreDatasheet`. Spec : `docs/specs/generation_modeles.md`.
+
 ## Raccourcis
 
 R résistance · C condensateur · L inductance · V source de tension · I source de courant · D diode · G masse · N étiquette ·
