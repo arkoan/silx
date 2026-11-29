@@ -54,10 +54,13 @@ ngspice est cherché comme dans l'application : `SILX_NGSPICE`, ngspice embarqu�
 
 ## Brancher un client
 
+Guide utilisateur complet (plugin, Claude Desktop, mode direct, dépannage) :
+[`docs/guide/parametrer-ia.md`](../docs/guide/parametrer-ia.md).
+
 **Claude Code** :
 
 ```bash
-claude mcp add silx -- /Applications/Silx.app/Contents/MacOS/silx-mcp
+claude mcp add --scope user silx -- /Applications/Silx.app/Contents/MacOS/silx-mcp
 ```
 
 **Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`) :

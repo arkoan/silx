@@ -8,7 +8,11 @@ Logiciel de simulation électronique mixte (analogique et numérique), destiné 
 - `app/` : application (éditeur de schéma Avalonia + simulation ngspice + gabarits), issue du prototype `silx-proto`.
 - `socle-ngspice/` : socle de simulation (netlist, exécution ngspice, lecture .raw).
 - `mcp/` : serveur MCP (`silx-mcp`) qui expose projets, bancs, simulations et campagnes à un client IA externe ; voir `mcp/README.md`. Si l'application est ouverte, les actions de l'IA s'y affichent en direct (mode direct).
-- `assistant/` : plugin Claude Code (serveur MCP + Skills d'électronique) ; installation : `/plugin install silx --marketplace arkoan/silx`, détails dans `assistant/README.md`.
+- `assistant/` : plugin Claude Code (serveur MCP + Skills d'électronique) ; installation : `/plugin marketplace add arkoan/silx` puis `/plugin install silx@silx`, détails dans `assistant/README.md`.
+
+## Brancher une IA (Claude Code, Claude Desktop, autre client MCP)
+
+Guide pas à pas, avec captures : [`docs/guide/parametrer-ia.md`](docs/guide/parametrer-ia.md).
 
 ## Télécharger Silx (macOS, Apple Silicon)
 
