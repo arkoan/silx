@@ -110,7 +110,7 @@ public sealed partial class MainWindow
             Item("Sonde (P)", () => _canvas.Tool = Tool.Probe),
             sep(),
             Item("Importer un modèle SPICE…", () => Lancer(() => ImporterFichierAsync(), "import SPICE")),
-            Item("Modèle de diode depuis une datasheet…", () => OuvrirModeleDatasheet()));
+            Item("Modèle depuis une datasheet (diode, transistor)…", () => OuvrirModeleDatasheet()));
 
         var simulation = Sous("Simulation",
             Item("Lancer la simulation", () => Lancer(() => SimulateAsync(), "simulation"), G(Key.Enter, Cmd)),

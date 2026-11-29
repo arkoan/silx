@@ -93,8 +93,9 @@ Tout autre client MCP : même commande, transport stdio.
 | `set_component_value` | Change une valeur ou une tolérance, en mémoire ; les résultats périmés sont effacés |
 | `save_project` | Écrit le projet ; ne remplace jamais un fichier sans `ecraser = true` |
 | `close_project` | Ferme un projet du serveur |
-| `describe_datasheet_format` | Consigne et format de fiche pour générer un modèle depuis une datasheet (grandeurs, unités SI, conditions, citation) |
-| `generate_diode_model` | Valeurs recopiées du PDF → paramètres calculés par Silx, modèle `.model D`, simulation et rapport d'écarts contre la datasheet. N'enregistre rien |
+| `describe_datasheet_format` | Consigne et format de fiche pour générer un modèle depuis une datasheet (familles, grandeurs, unités SI, conditions, courbes, citation) |
+| `generate_model` | Famille (diode, bipolaire, mosfet, jfet), polarité, valeurs et courbes recopiées du PDF → paramètres calculés par Silx, modèle, simulation et rapport d'écarts contre la datasheet. N'enregistre rien |
+| `generate_diode_model` | Raccourci de `generate_model` pour une diode |
 | `save_model` | Enregistre le modèle généré dans la bibliothèque, avec sa provenance ; exige `accord_utilisateur = true`, ne remplace rien sans `ecraser = true` |
 
 Les noms d'outils suivent la spec fonctionnelle (§3.9) ; descriptions, messages et résultats sont en français, en
@@ -102,7 +103,7 @@ unités SI, avec l'écriture ingénieur à côté (`"valeur": 0.0022, "valeur_te
 outil prend le seul projet ouvert ; un banc se désigne par son nom ou son numéro.
 
 **Modèle depuis une datasheet.** L'IA connectée lit le PDF avec ses propres moyens (pièce jointe ou fichier), recopie les
-lignes du tableau des caractéristiques avec page et citation, et appelle `generate_diode_model` ; les paramètres, la
+lignes du tableau des caractéristiques avec page et citation (et, si utile, des points de courbes lus sur les figures, avec leur incertitude), et appelle `generate_model` ; les paramètres, la
 simulation et la comparaison sont faits par Silx (déterministe). L'IA montre le rapport à l'utilisateur, puis `save_model`.
 La Skill `modele-depuis-datasheet` (`assistant/skills/`) décrit la démarche. Spec : `docs/specs/generation_modeles.md`.
 

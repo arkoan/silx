@@ -85,15 +85,19 @@ broches, et relier une broche du modèle à une broche du symbole (cliquer l'une
 l'ordre des broches du modèle. Bibliothèque : un fichier `.silxcomp` (JSON) par composant dans `~/Documents/Silx/Composants`
 (ou `SILX_COMPOSANTS`). Conception : `docs/specs/fils_elastiques_composants_spice.md`.
 
-## Modèle de diode depuis une datasheet
+## Modèle depuis une datasheet (diode, bipolaire, MOSFET, JFET)
 
-Menu *Composants → Modèle de diode depuis une datasheet…* : on recopie les lignes du tableau des caractéristiques du document
-(Vf avec If, Cj avec Vr et f, Trr, Vbr, Ir ; notation ingénieur, min / typ / max séparés, page). **Générer et valider** calcule
-les paramètres (Is, N, Rs par Shockley ; Cjo, Vj, M par la loi de jonction ; Tt par calage du recouvrement simulé), génère le
-`.model D`, le simule avec ngspice dans les conditions de la datasheet et affiche le rapport d'écarts ligne par ligne, avec les
-paramètres non calibrés (valeurs par défaut du gabarit). **Enregistrer** met le composant dans la bibliothèque (catégorie
-Diode) avec sa provenance dans ses notes ; la fiche saisie est écrite à côté (`.fiche.json`). Une IA connectée par MCP remplit
-la même fiche (voir `mcp/README.md`). Code : `src/Silx.Etude/Datasheet/`, fenêtre `FenetreDatasheet`. Spec : `docs/specs/generation_modeles.md`.
+Menu *Composants → Modèle depuis une datasheet (diode, transistor)…* : on choisit le type (diode, bipolaire, MOSFET, JFET) et la
+polarité (N ou P), puis on recopie les lignes du tableau des caractéristiques du document, en valeurs absolues (notation ingénieur, min / typ /
+max séparés, page) : Vf, Cj, Trr… pour une diode ; hFE, Vbe, Vce(sat), Cobo, fT, ts… pour un bipolaire ; Vth, Rds(on), gfs, Ciss/Coss/Crss, Vsd
+pour un MOSFET ; Idss, Vgs(off), gfs, gos, Ciss/Crss pour un JFET. **Lire une courbe sur une figure…** ouvre une fenêtre où l'on charge une capture
+de la figure, pose deux repères par axe (linéaire ou logarithmique) et clique les points de la courbe ; ces valeurs sont marquées « lues sur
+figure » (incertitude 8 %). **Générer et valider** calcule les paramètres (formules et ajustements déterministes, résistances et temps calés par
+simulation), génère le `.model` (un `.subckt` pour un MOSFET), le simule avec ngspice dans les conditions de la datasheet et affiche le rapport
+d'écarts ligne par ligne, avec les paramètres non calibrés (valeurs par défaut du gabarit). **Enregistrer** met le composant dans la
+bibliothèque (catégorie de la palette : Diode, Bipolaire NPN/PNP, MOSFET canal N/P, JFET) avec sa provenance dans ses notes ; la fiche
+saisie est écrite à côté (`.fiche.json`). Une IA connectée par MCP remplit la même fiche (voir `mcp/README.md`). Code :
+`src/Silx.Etude/Datasheet/`, fenêtres `FenetreDatasheet` et `FenetreNumerisation`. Spec : `docs/specs/generation_modeles.md` (§14).
 
 ## Raccourcis
 

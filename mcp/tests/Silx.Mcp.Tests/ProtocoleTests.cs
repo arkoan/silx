@@ -35,7 +35,7 @@ public class ProtocoleTests
         Assert.Contains("bancs de test", c.ServerInstructions);
         var outils = (await c.ListToolsAsync()).Select(t => t.Name).ToHashSet();
         foreach (var n in new[] { "list_projects", "open_project", "open_demo", "describe_project", "list_testbenches", "list_measurements", "list_signals",
-                     "get_netlist", "get_operating_point", "get_noise", "run_simulation", "run_campaign", "get_test_summary", "get_worst_case", "get_raw_curve", "set_component_value", "save_project", "close_project", "describe_datasheet_format", "generate_diode_model", "save_model" })
+                     "get_netlist", "get_operating_point", "get_noise", "run_simulation", "run_campaign", "get_test_summary", "get_worst_case", "get_raw_curve", "set_component_value", "save_project", "close_project", "describe_datasheet_format", "generate_model", "generate_diode_model", "save_model" })
             Assert.Contains(n, outils);
     }
 
@@ -131,6 +131,47 @@ public class ProtocoleTests
 
             var (_, e4, t4) = await Appel(c, "generate_diode_model", new() { ["composant"] = "X", ["document"] = "x.pdf", ["valeurs"] = new[] { new Dictionary<string, object?> { ["grandeur"] = "Vf", ["typ"] = 715.0, ["conditions"] = new Dictionary<string, double> { ["If"] = 0.005 } } } });
             Assert.True(e4); Assert.Contains("peu plausible", t4);   // mV recopiés comme des V : refusé avant toute simulation
+        }
+        finally { if (Directory.Exists(dossier)) Directory.Delete(dossier, true); }
+    }
+
+    [Fact]
+    public async Task Modele_de_bipolaire_avec_courbe_lue_sur_une_figure_puis_enregistrement()
+    {
+        var dossier = Path.Combine(Path.GetTempPath(), "silx-mcp-bib-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            await using var c = await Client(dossier);
+            var (fmt, e0, t0) = await Appel(c, "describe_datasheet_format");
+            Assert.False(e0, t0);
+            Assert.True(fmt.GetProperty("grandeurs").GetProperty("bipolaire").TryGetProperty("hFE", out _));
+
+            // « Datasheet » d'un NPN de petit signal : Is = 1e-14, Bf = 250, Ise = 3e-14, Ikf = 0,3 A, Vaf = 80 V (gain calculé avec la formule du modèle).
+            double H(double ic) => Silx.Etude.Datasheet.ExtracteurBjt.Hfe(ic, 5, 1e-14, 250, 0.3, 3e-14, 1.5, 80, 25).Hfe;
+            double Vbe(double ic) => Silx.Etude.Datasheet.ExtracteurBjt.Hfe(ic, 5, 1e-14, 250, 0.3, 3e-14, 1.5, 80, 25).Vbe;
+            var courbe = new Dictionary<string, object?>
+            {
+                ["grandeur"] = "hFE", ["abscisse"] = "Ic", ["figure"] = "Fig. 3", ["page"] = 4, ["incertitude"] = 0.05,
+                ["conditions"] = new Dictionary<string, double> { ["Vce"] = 5 },
+                ["points"] = new[] { 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.5 }.Select(i => new[] { i, H(i) }).ToArray(),
+            };
+            var vbe = new Dictionary<string, object?> { ["grandeur"] = "Vbe", ["typ"] = Vbe(1e-3), ["conditions"] = new Dictionary<string, double> { ["Ic"] = 1e-3, ["Vce"] = 5 }, ["page"] = 3, ["citation"] = "VBE(on) 1 mA" };
+            var args = new Dictionary<string, object?> { ["famille"] = "bipolaire", ["polarite"] = "N", ["composant"] = "TQ-1", ["document"] = "tq1.pdf", ["valeurs"] = new[] { vbe }, ["courbes"] = new[] { courbe } };
+            var (m, err, texte) = await Appel(c, "generate_model", args);
+            Assert.False(err, texte);
+            Assert.Equal("Valide", m.GetProperty("statut").GetString());
+            double Pm(string n) => m.GetProperty("parametres").EnumerateArray().Single(p => p.GetProperty("nom").GetString() == n).GetProperty("valeur").GetDouble();
+            Assert.InRange(Pm("Bf"), 200, 300);
+            Assert.Contains(".model TQ_1 NPN(", m.GetProperty("texte_spice").GetString());
+            Assert.Contains(m.GetProperty("remarques_sur_la_fiche").EnumerateArray().Select(x => x.GetString()), r => r!.Contains("lue sur figure"));
+
+            var (ok, e2, t2) = await Appel(c, "save_model", new() { ["modele"] = "m1", ["accord_utilisateur"] = true });
+            Assert.False(e2, t2);
+            Assert.Contains("Bipolaire NPN", ok.GetProperty("message").GetString());
+            Assert.True(File.Exists(Path.Combine(dossier, "TQ_1.silxcomp")));
+
+            var (_, e3, t3) = await Appel(c, "generate_model", new() { ["famille"] = "transistor", ["composant"] = "X", ["document"] = "x.pdf" });
+            Assert.True(e3); Assert.Contains("Famille inconnue", t3);
         }
         finally { if (Directory.Exists(dossier)) Directory.Delete(dossier, true); }
     }

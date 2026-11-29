@@ -73,7 +73,7 @@ public static class GenerateurDiode
         double isv = ext.Valeur("Is")!.Value, n = ext.Valeur("N")!.Value, rs = ext.Valeur("Rs")!.Value;
 
         // TT : calé par simulation du banc de recouvrement de la datasheet (dichotomie sur TT).
-        var vtrr = fiche.Valeurs.FirstOrDefault(v => v.Grandeur.Equals(GrandeurDiode.Trr, StringComparison.OrdinalIgnoreCase) && v.Calage && v.Retenue != null);
+        var vtrr = fiche.Toutes.FirstOrDefault(v => v.Grandeur.Equals(GrandeurDiode.Trr, StringComparison.OrdinalIgnoreCase) && v.Calage && v.Retenue != null);
         if (vtrr != null)
         {
             var essai = EssaiDepuis(vtrr); double cible = vtrr.Retenue!.Value;
@@ -133,10 +133,10 @@ public static class GenerateurDiode
         var modele = BancsDiode.LigneModele(p); double tC = fiche.TemperatureC;
         double isv = p.First(x => x.Nom == "Is").Valeur, n = p.First(x => x.Nom == "N").Valeur, rs = p.First(x => x.Nom == "Rs").Valeur;
         var lignes = new List<LigneValidation>();
-        foreach (var v in fiche.Valeurs)
+        foreach (var v in fiche.Toutes.Where(x => x.EnValidation))
         {
             string g = GrandeurDiode.Toutes.First(x => x.Equals(v.Grandeur, StringComparison.OrdinalIgnoreCase));
-            double? cible = v.Retenue; string role = v.Calage ? "calage" : "contrôle";
+            double? cible = v.Retenue; string role = (v.Calage ? "calage" : "contrôle") + (v.LueSurFigure ? " figure" : "");
             string plage = v.Min != null && v.Max != null ? $"{Fmt.Si(v.Min.Value)}…{Fmt.Si(v.Max.Value)}" : "";
             string refer = $"{(v.Page is { } pg ? $"p.{pg}" : "")}{(v.Statut == StatutValeur.Saisi ? "" : $" {v.Statut.ToString().ToLowerInvariant()}")}".Trim();
             double sim = double.NaN; double t = 0; string? com = null; var verdict = VerdictValidation.Ok; string unite = GrandeurDiode.Unite(g);
@@ -160,6 +160,7 @@ public static class GenerateurDiode
             }
             catch (Exception ex) when (ex is NgspiceException or KeyNotFoundException) { com = "simulation impossible : " + ex.Message.Split('\n')[0]; sim = double.NaN; }
             if (g == GrandeurDiode.Vbr && !p.Any(x => x.Nom == "Bv")) { com = "modèle sans claquage (Vbr non calé)"; }
+            if (v.LueSurFigure) t = Math.Max(t, 2 * (v.Incertitude ?? 0.08));   // lecture sur courbe : tolérance élargie
             double? ecart = double.IsNaN(sim) || cible == null || cible == 0 ? null : (sim - cible.Value) / cible.Value;
             if (verdict != VerdictValidation.Informatif)
                 verdict = double.IsNaN(sim) ? VerdictValidation.Impossible : Math.Abs(ecart ?? 1) <= t ? VerdictValidation.Ok : VerdictValidation.HorsTolerance;

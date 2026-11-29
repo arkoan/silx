@@ -9,8 +9,9 @@ using Silx.Etude.Datasheet;
 namespace Silx.App;
 
 /// <summary>
-/// Modèle de diode depuis une datasheet, saisie à la main : l'utilisateur recopie les lignes du tableau des caractéristiques
-/// (Vf, Cj, Trr, Vbr, Ir) avec leurs conditions ; Silx calcule les paramètres, simule le modèle et affiche le rapport d'écarts
+/// Modèle de diode, bipolaire, MOSFET ou JFET depuis une datasheet, saisie à la main : l'utilisateur recopie les lignes du tableau des
+/// caractéristiques (Vf, hFE, Rds(on), Idss…) avec leurs conditions, et peut lire des courbes sur une capture de figure
+/// (<see cref="FenetreNumerisation"/>) ; Silx calcule les paramètres, simule le modèle et affiche le rapport d'écarts
 /// contre la datasheet ; l'utilisateur enregistre le modèle dans la bibliothèque s'il est satisfait. La fiche saisie est la
 /// même que celle que remplit une IA connectée par MCP : seul le moyen de la remplir change.
 /// </summary>
@@ -18,14 +19,26 @@ public sealed class FenetreDatasheet : Window
 {
     sealed class Ligne
     {
-        public ComboBox Grandeur = new() { ItemsSource = GrandeurDiode.Toutes, SelectedIndex = 0, Width = 80 };
+        public ComboBox Grandeur = new() { Width = 90 };
         public TextBox Conditions = new() { Width = 200, Watermark = "If=10m" };
         public TextBox Min = new() { Width = 80, Watermark = "min" }, Typ = new() { Width = 80, Watermark = "typ" }, Max = new() { Width = 80, Watermark = "max" };
         public TextBox Page = new() { Width = 50, Watermark = "page" };
         public CheckBox Calage = new() { IsChecked = true, Content = "calage" };
         public StackPanel Vue = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     }
-    static readonly Dictionary<string, string> Exemples = new() { ["Vf"] = "If=10m", ["Cj"] = "Vr=0 f=1meg", ["Trr"] = "If=10m Ir=10m Rl=100", ["Vbr"] = "Ir=100u", ["Ir"] = "Vr=20" };
+    static readonly Dictionary<string, string> ExemplesDiode = new() { ["Vf"] = "If=10m", ["Cj"] = "Vr=0 f=1meg", ["Trr"] = "If=10m Ir=10m Rl=100", ["Vbr"] = "Ir=100u", ["Ir"] = "Vr=20" };
+    static readonly Dictionary<FamilleComposant, string[]> LignesParDefaut = new()
+    {
+        [FamilleComposant.Diode] = ["Vf", "Vf", "Vf", "Cj", "Cj", "Trr"],
+        [FamilleComposant.Bipolaire] = ["hFE", "hFE", "hFE", "Vbe", "VceSat", "Cobo", "fT"],
+        [FamilleComposant.Mosfet] = ["Vth", "Rds", "gfs", "Ciss", "Coss", "Crss", "Vsd"],
+        [FamilleComposant.Jfet] = ["Idss", "Vgsoff", "gfs", "gos", "Ciss", "Crss"],
+    };
+    readonly ComboBox _famille = new() { ItemsSource = new[] { "Diode", "Bipolaire", "MOSFET", "JFET" }, SelectedIndex = 0, Width = 110 };
+    readonly ComboBox _polarite = new() { ItemsSource = new[] { "N (NPN, canal N)", "P (PNP, canal P)" }, SelectedIndex = 0, Width = 150 };
+    readonly List<CourbeDatasheet> _courbes = new();
+    readonly TextBlock _courbesTexte = new() { FontSize = Ui.Aide, Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap };
+    FamilleComposant _fam = FamilleComposant.Diode;
 
     readonly TextBox _composant = new() { Width = 160, Watermark = "1N4148" }, _document = new() { Width = 260, Watermark = "datasheet.pdf" }, _temperature = new() { Width = 60, Text = "25" };
     readonly StackPanel _lignes = new() { Spacing = 4 };
@@ -42,53 +55,88 @@ public sealed class FenetreDatasheet : Window
     public Button Generer => _generer;
     public Button Enregistrer => _enregistrer;
     public TextBlock Etat => _etat;
+    public IReadOnlyList<CourbeDatasheet> Courbes => _courbes;
 
     public FenetreDatasheet(BibliothequeComposants bib, Action<DefinitionComposant> apresEnregistrement)
     {
         _bib = bib; _apres = apresEnregistrement;
-        Title = "Modèle de diode depuis une datasheet"; Width = 900; Height = 760; MinWidth = 760; MinHeight = 520;
+        Title = "Modèle depuis une datasheet"; Width = 960; Height = 760; MinWidth = 760; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Ui.Surface;
         var pdf = new Button { Content = "Choisir le PDF…" };
         pdf.Click += async (_, _) => await ChoisirPdfAsync();
-        var entete = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var entete = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        entete.Children.Add(Ui.Label("Type")); entete.Children.Add(_famille); entete.Children.Add(_polarite);
+        _famille.SelectionChanged += (_, _) => { if (!_enCours) ChoisirFamille((FamilleComposant)Math.Max(0, _famille.SelectedIndex), Pol()); };
         entete.Children.Add(Ui.Label("Composant")); entete.Children.Add(_composant);
         entete.Children.Add(Ui.Label("Document")); entete.Children.Add(_document); entete.Children.Add(pdf);
         entete.Children.Add(Ui.Label("Calage à (°C)")); entete.Children.Add(_temperature);
+        foreach (var c in entete.Children) c.Margin = new Thickness(0, 2, 8, 2);
 
         var ajouter = new Button { Content = "+ Ligne" };
         ajouter.Click += (_, _) => AjouterLigne();
         _generer.Click += async (_, _) => await GenererAsync();
         _enregistrer.Click += (_, _) => EnregistrerModele();
+        var courbe = new Button { Content = "Lire une courbe sur une figure…" };
+        courbe.Click += (_, _) => OuvrirNumerisation();
+        var retirer = new Button { Content = "Retirer les courbes" };
+        retirer.Click += (_, _) => { _courbes.Clear(); MajCourbes(); };
         var boutons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        boutons.Children.Add(ajouter); boutons.Children.Add(_generer); boutons.Children.Add(_enregistrer);
+        boutons.Children.Add(ajouter); boutons.Children.Add(courbe); boutons.Children.Add(retirer); boutons.Children.Add(_generer); boutons.Children.Add(_enregistrer);
 
         var haut = new StackPanel { Spacing = 8, Margin = new Thickness(16, 14, 16, 8) };
-        haut.Children.Add(Ui.Title("Modèle de diode depuis une datasheet"));
-        haut.Children.Add(Ui.Hint("Recopiez les lignes du tableau « Electrical Characteristics » du document : une ligne par valeur et par condition de test. Notation ingénieur (10m, 4p, 4n, 1meg) ; " +
-            "le min, le typ et le max sont séparés, laissez vide ce qui n'est pas publié. Au moins une tension directe Vf (avec If) est nécessaire ; avec trois points Vf et deux capacités Cj, le modèle est calé sans valeur par défaut."));
+        haut.Children.Add(Ui.Title("Modèle depuis une datasheet"));
+        haut.Children.Add(Ui.Hint("Recopiez les lignes du tableau « Electrical Characteristics » du document : une ligne par valeur et par condition de test, en valeurs absolues (le type N ou P donne le signe). Notation ingénieur (10m, 4p, 4n, 1meg) ; " +
+            "le min, le typ et le max sont séparés, laissez vide ce qui n'est pas publié. Les figures (hFE en fonction de Ic, Id en fonction de Vgs, capacités en fonction de la tension…) se lisent avec « Lire une courbe » : valeurs approximatives, signalées comme telles. " +
+            "Diode : Vf (3 points) et Cj ; bipolaire : hFE, Vbe, Vce(sat), Cobo, fT ; MOSFET : Vth, Rds(on), gfs, Ciss/Coss/Crss ; JFET : Idss, Vgs(off), gos."));
         haut.Children.Add(entete);
         haut.Children.Add(Ui.Section("Valeurs de la datasheet"));
         haut.Children.Add(_lignes);
         haut.Children.Add(boutons);
+        haut.Children.Add(_courbesTexte);
         haut.Children.Add(_etat);
         var racine = new DockPanel();
         DockPanel.SetDock(haut, Dock.Top); racine.Children.Add(haut);
         racine.Children.Add(new Border { Margin = new Thickness(16, 4, 16, 14), Child = new ScrollViewer { Content = _rapport, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } });
         Content = new ScrollViewer { Content = racine };
-        foreach (var g in new[] { "Vf", "Vf", "Vf", "Cj", "Cj", "Trr" }) AjouterLigne(g);
+        ChoisirFamille(FamilleComposant.Diode, Polarite.N);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+    }
+
+    bool _enCours;
+    Polarite Pol() => _polarite.SelectedIndex == 1 ? Polarite.P : Polarite.N;
+    static string Exemple(FamilleComposant f, string g) => f == FamilleComposant.Diode ? ExemplesDiode.GetValueOrDefault(g, "") : string.Join(" ", Catalogue.Trouver(f, g)?.Conditions.Select(c => c + "=") ?? []);
+
+    /// <summary>Choisit la famille (et la polarité) : change la liste des grandeurs et remet des lignes types.</summary>
+    public void ChoisirFamille(FamilleComposant f, Polarite p)
+    {
+        _enCours = true; _fam = f; _famille.SelectedIndex = (int)f; _polarite.SelectedIndex = p == Polarite.P ? 1 : 0; _polarite.IsEnabled = f != FamilleComposant.Diode; _enCours = false;
+        _l.Clear(); _lignes.Children.Clear(); _courbes.Clear(); MajCourbes();
+        foreach (var g in LignesParDefaut[f]) AjouterLigne(g);
+        Title = f == FamilleComposant.Diode ? "Modèle de diode depuis une datasheet" : $"Modèle {Catalogue.Libelle(f, p).ToLowerInvariant()} depuis une datasheet";
     }
 
     Ligne AjouterLigne(string grandeur = "Vf")
     {
-        var l = new Ligne { Grandeur = { SelectedItem = grandeur } };
-        l.Conditions.Watermark = Exemples[grandeur];
-        l.Grandeur.SelectionChanged += (_, _) => l.Conditions.Watermark = Exemples.GetValueOrDefault(l.Grandeur.SelectedItem as string ?? "Vf", "");
+        var l = new Ligne();
+        l.Grandeur.ItemsSource = Catalogue.Noms(_fam); l.Grandeur.SelectedItem = grandeur;
+        l.Conditions.Watermark = Exemple(_fam, grandeur);
+        l.Grandeur.SelectionChanged += (_, _) => l.Conditions.Watermark = Exemple(_fam, l.Grandeur.SelectedItem as string ?? grandeur);
         var suppr = new Button { Content = "✕", Padding = new Thickness(6, 2) };
         suppr.Click += (_, _) => { _l.Remove(l); _lignes.Children.Remove(l.Vue); };
         foreach (Control c in new Control[] { l.Grandeur, l.Conditions, l.Min, l.Typ, l.Max, l.Page, l.Calage, suppr }) l.Vue.Children.Add(c);
         _l.Add(l); _lignes.Children.Add(l.Vue);
         return l;
+    }
+
+    void MajCourbes() => _courbesTexte.Text = _courbes.Count == 0 ? "" : "Courbes lues sur figure : " + string.Join(" ; ", _courbes.Select(c => $"{c.Grandeur}({c.Abscisse}), {c.Points.Count} points, ±{c.Incertitude * 100:0} %"));
+
+    public void AjouterCourbe(CourbeDatasheet c) { _courbes.Add(c); MajCourbes(); }
+
+    public FenetreNumerisation OuvrirNumerisation()
+    {
+        var w = new FenetreNumerisation(_fam, AjouterCourbe);
+        w.Show(this);
+        return w;
     }
 
     /// <summary>Remplit une ligne (utilisé par les tests et par un futur import de fiche).</summary>
@@ -112,7 +160,7 @@ public sealed class FenetreDatasheet : Window
     /// <summary>Fiche saisie. Lève <see cref="ErreurDatasheet"/> si une cellule n'est pas lisible.</summary>
     public FicheDatasheet Fiche()
     {
-        var fiche = new FicheDatasheet { Composant = (_composant.Text ?? "").Trim(), Source = new SourceDocument { Document = (_document.Text ?? "").Trim(), Sha256 = _sha } };
+        var fiche = new FicheDatasheet { Composant = (_composant.Text ?? "").Trim(), Famille = _fam, Polarite = Pol(), Source = new SourceDocument { Document = (_document.Text ?? "").Trim(), Sha256 = _sha } };
         if (!SpiceNumber.TryParse(_temperature.Text, out var t)) throw new ErreurDatasheet($"Température illisible : « {_temperature.Text} ».");
         fiche.TemperatureC = t;
         int n = 0;
@@ -137,6 +185,7 @@ public sealed class FenetreDatasheet : Window
             }
             fiche.Valeurs.Add(v);
         }
+        fiche.Courbes.AddRange(_courbes);
         return fiche;
     }
 
@@ -147,7 +196,7 @@ public sealed class FenetreDatasheet : Window
         {
             var fiche = Fiche();
             _generer.IsEnabled = false; _etat.Text = "Calcul des paramètres et simulation avec ngspice…"; _etat.Foreground = Ui.Muted;
-            var m = await GenerateurDiode.GenererAsync(fiche);
+            var m = await GenerateurModeles.GenererAsync(fiche);
             Resultat = m;
             _rapport.Text = m.Rapport.VersMarkdown().Replace("**", "") + "\n" + string.Join("\n", m.Remarques.Select(r => "• " + r.Message)) + "\n\n" + m.Texte;
             bool ok = m.Rapport.Statut == StatutModele.Valide;
@@ -167,7 +216,7 @@ public sealed class FenetreDatasheet : Window
         if (Resultat is not { } m) return;
         var d = m.Enregistrer(_bib);
         _apres(d);
-        _etat.Text = $"« {d.Nom} » est dans la bibliothèque (catégorie Diode de la palette). Le rapport de validation est dans ses notes.";
+        _etat.Text = $"« {d.Nom} » est dans la bibliothèque (catégorie {Catalogue.Libelle(m.Fiche.Famille, m.Fiche.Polarite)} de la palette). Le rapport de validation est dans ses notes.";
         _etat.Foreground = Ui.PassBrush; _enregistrer.IsEnabled = false;
     }
 }

@@ -14,7 +14,7 @@ public static class EnregistrementModele
         var mi = a.Modeles.Single();
         var d = DefinitionComposant.Depuis(mi);
         d.TexteSpice = m.Texte;
-        d.Description = $"Diode — générée par Silx depuis la datasheet, non officielle ({(m.Rapport.Statut == StatutModele.Valide ? "validée" : "ÉCARTS")})";
+        d.Description = $"{Catalogue.Libelle(m.Fiche.Famille, m.Fiche.Polarite)} — générée par Silx depuis la datasheet, non officielle ({(m.Rapport.Statut == StatutModele.Valide ? "validée" : "ÉCARTS")})";
         d.Notes = $"Source : {m.Fiche.Source.Document}{(m.Fiche.Source.Revision != null ? $" rév. {m.Fiche.Source.Revision}" : "")}\n\n{m.Rapport.VersMarkdown()}";
         return d;
     }

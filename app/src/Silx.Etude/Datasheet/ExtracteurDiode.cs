@@ -41,7 +41,7 @@ public static class ExtracteurDiode
 
     static void ExtraireVf(FicheDatasheet f, double tC, List<ParametreModele> p, List<string> notes)
     {
-        var pts = f.Valeurs.Where(v => v.Grandeur.Equals(GrandeurDiode.Vf, StringComparison.OrdinalIgnoreCase) && v.Calage && v.Retenue != null && v.A("If"))
+        var pts = f.Toutes.Where(v => v.Grandeur.Equals(GrandeurDiode.Vf, StringComparison.OrdinalIgnoreCase) && v.Calage && v.Retenue != null && v.A("If"))
             .Select(v => (I: v.Condition("If", 0), V: v.Retenue!.Value, Src: v)).OrderBy(x => x.I).ToList();
         // Deux valeurs au même courant : on garde la première.
         pts = pts.GroupBy(x => x.I).Select(g => g.First()).ToList();
@@ -102,7 +102,7 @@ public static class ExtracteurDiode
 
     static void ExtraireCj(FicheDatasheet f, List<ParametreModele> p, List<string> notes)
     {
-        var pts = f.Valeurs.Where(v => v.Grandeur.Equals(GrandeurDiode.Cj, StringComparison.OrdinalIgnoreCase) && v.Calage && v.Retenue != null && v.A("Vr"))
+        var pts = f.Toutes.Where(v => v.Grandeur.Equals(GrandeurDiode.Cj, StringComparison.OrdinalIgnoreCase) && v.Calage && v.Retenue != null && v.A("Vr"))
             .Select(v => (Vr: v.Condition("Vr", 0), C: v.Retenue!.Value, Src: v)).OrderBy(x => x.Vr).GroupBy(x => x.Vr).Select(g => g.First()).ToList();
         if (pts.Count == 0)
         {

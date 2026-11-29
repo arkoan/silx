@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         _badgeIA.Child = _texteIA;
         _pauseIA.Click += (_, _) => { if (_iaEnPause) ReprendreIA(); else InterrompreIA(); };
         _sessionIA.Bibliotheque = _bib;   // un modèle enregistré par l'IA entre dans la bibliothèque de l'application
-        _sessionIA.ModeleEnregistre += d => Dispatcher.UIThread.Post(() => { RebuildSpicePalette(); _status.Text = $"Modèle « {d.Nom} » généré depuis la datasheet et ajouté à la palette (catégorie Diode)."; });
+        _sessionIA.ModeleEnregistre += d => Dispatcher.UIThread.Post(() => { RebuildSpicePalette(); _status.Text = $"Modèle « {d.Nom} » généré depuis la datasheet et ajouté à la palette."; });
         _sessionIA.ProjetAjoute += p =>
         {
             // open_project, open_demo : un nouvel onglet, qui partage ses résultats avec la session de l'IA.
@@ -271,6 +271,7 @@ public sealed partial class MainWindow
             "get_noise" => $"lit le bruit de {NomBanc()}",
             "set_component_value" => $"change {arg("reference")}" + (arg("valeur") is { } v ? $" en {v}" : "") + (arg("tolerance") is { } t ? $" (tolérance {t} %)" : ""),
             "describe_datasheet_format" => "consulte le format de fiche de datasheet",
+            "generate_model" => $"génère le modèle de {arg("composant")} depuis la datasheet",
             "generate_diode_model" => $"génère le modèle de {arg("composant")} depuis la datasheet",
             "save_model" => $"enregistre le modèle {arg("modele")} dans la bibliothèque",
             "save_project" => "enregistre le projet",

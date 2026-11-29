@@ -816,7 +816,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Fenêtre « modèle depuis une datasheet » : saisie des valeurs, rapport de validation, enregistrement dans la bibliothèque.</summary>
     public FenetreDatasheet OuvrirModeleDatasheet()
     {
-        var f = new FenetreDatasheet(_bib, d => { RebuildSpicePalette(); _status.Text = $"Modèle « {d.Nom} » généré depuis la datasheet et ajouté à la palette (catégorie Diode)."; });
+        var f = new FenetreDatasheet(_bib, d => { RebuildSpicePalette(); _status.Text = $"Modèle « {d.Nom} » généré depuis la datasheet et ajouté à la palette."; });
         f.Show(this);
         return f;
     }
