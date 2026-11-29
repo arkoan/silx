@@ -1,6 +1,6 @@
 # Chapitre de spécification : génération de modèles de simulation par prompt à partir d'une datasheet
 
-Statut : proposition, à valider.
+Statut : jalons M0 (diode) et M1 (bipolaire, MOSFET, JFET, lecture de courbes) réalisés le 2026-11-29 (voir §14) ; le reste du chapitre est une proposition.
 Prolonge `assistant_documents.md` (ingestion des datasheets, paramètres typés,
 citations, calculs outillés) et s'appuie sur la bibliothèque de mesures, le
 socle ngspice et le mixte de base XSPICE déjà décidé pour la v1.
@@ -411,8 +411,8 @@ l'utilisateur dans l'interface, comme `apply_and_test`.
 |---|---|---|
 | **M0. Diode** | Gabarit diode, extraction IS/N/RS/CJO/BV, banc et rapport de validation, `generate_model`, enregistrement avec provenance | CG1 : modèle d'une diode de signal courante reproduisant Vf, Cj et trr de la datasheet dans les tolérances du §6 |
 | **M1. Portes et bascules** | `extract_logic_params`, modèles XSPICE de portes et de bascules D, interpolation en tension, ponts analogiques | CG6 et CG7 sur une porte et une bascule HC de référence, avec délais reproduits à ±10 % |
-| **M2. BJT** | Gabarit Gummel-Poon, extraction sur valeurs tabulées, validation hFE, VCE(sat), commutation | CG3 sur un transistor courant ; paramètres non calibrés listés |
-| **M3. MOSFET** | Gabarits signal et puissance, diode de corps, Qg | CG4 et CG5 sur un MOSFET de puissance de référence (Rds(on), Ciss/Coss/Crss, Qg dans les tolérances) |
+| **M2. BJT** (fait, §14.2) | Gabarit Gummel-Poon, extraction sur valeurs tabulées, validation hFE, VCE(sat), commutation | CG3 sur un transistor courant ; paramètres non calibrés listés |
+| **M3. MOSFET** (fait en niveau 1, §14.2) | Gabarits signal et puissance, diode de corps, Qg | CG4 et CG5 sur un MOSFET de puissance de référence (Rds(on), Ciss/Coss/Crss, Qg dans les tolérances) |
 | **M4. Contraintes temporelles et fonctions** | Moniteur setup/hold, table de fonction (d_lut, d_state), jeux min/max | CG7 avec violations détectées ; CG8 sur un décodeur ou un compteur |
 | **M5. Courbes** | Numérisation assistée des courbes (liée au §13.1), calibration de VAF, hFE(IC), capacités vs tension | Les paramètres « non calibrés » des jalons précédents passent en « ajustés » |
 
@@ -434,3 +434,54 @@ Les jalons M0 et M1 partagent le socle documentaire des jalons J0 à J2 de
 4. **Modèle officiel** : faut-il que Silx refuse de générer un modèle quand
    un modèle officiel est présent dans la bibliothèque, ou seulement le
    proposer en premier (option retenue ici) ?
+
+## 14. État d'avancement : jalons M0 (diode) et M1 (bipolaire, MOSFET, JFET, courbes)
+
+Réalisé : fiche de datasheet typée (`Silx.Etude/Datasheet`), extraction déterministe (Shockley, capacité de jonction,
+Nelder-Mead à départ fixé), calage de TT par simulation du recouvrement, génération du `.model D` avec provenance, validation
+par simulation contre chaque valeur (Vf, Cj, Trr, Vbr ; Ir en informatif) et rapport d'écarts ; fenêtre de saisie manuelle
+dans l'application ; outils MCP `describe_datasheet_format`, `generate_diode_model`, `save_model` ; Skill `modele-depuis-datasheet`.
+
+Choix d'architecture pour la lecture du PDF : **la fiche est l'interface unique** entre le document et Silx. Trois voies la
+remplissent : la saisie manuelle (faite), l'IA connectée par MCP qui lit le PDF avec ses propres moyens (faite : l'outil
+`generate_diode_model` prend les valeurs, la page et la citation), et un fournisseur d'IA configuré par l'utilisateur avec sa
+clé d'API (prévu : implémentation de `IExtracteurDatasheet`, qui réutilise `ConsigneExtraction` et le format de la fiche). Le
+cœur ne fait confiance à aucune des trois : il contrôle la fiche (unités, plausibilité, conditions) et valide le modèle par
+simulation. Ce qui reste à construire pour le chapitre « documents » : vérification d'une citation contre le texte du PDF
+(`verify_citation`), extraction de texte et de tableaux intégrée.
+
+Hypothèses ajoutées par M0 : **[G10]** N = 1,5, Vj = 0,7 V et M = 0,5 par défaut quand les valeurs ne les déterminent pas ;
+**[G11]** trr est mesuré du passage par zéro du courant à son retour à Irr (10 % de Ir par défaut) dans un essai If → −Ir sur
+Rl (100 Ω par défaut), faute de définition unique dans les documents ; **[G12]** le modèle est calé et simulé à la température
+de la fiche (25 °C par défaut) ; **[G13]** tolérances de validation : Vf et Vbr ±5 %, Cj et trr ±15 %.
+
+
+### 14.2 Jalon M1 : bipolaire, MOSFET, JFET et lecture de courbes
+
+Réalisé (sur la même fiche, généralisée : famille, polarité N/P, valeurs en valeurs absolues, courbes) :
+
+- **Bipolaire NPN/PNP** (Gummel-Poon) : Is par Vbe au plus faible courant, affiné par simulation ; Bf, Ikf, Ise par ajustement de
+  la courbe hFE(Ic) (corrigée de l'effet Early) ; Vaf par la pente de Ic(Vce) à Ib constant ; Cje/Cjc par la loi de jonction (Cibo,
+  Cobo) ; **Rc** (Vce(sat)) et **Rb** (Vbe(sat)) calés par simulation (dichotomie) ; **Tf** calé sur fT (|h21|·f en petit signal) ou, à
+  défaut, sur tf ; **Tr** calé sur ts (essai de commutation Ib1/−Ib2 sur charge résistive). Validé : hFE, Vbe, Vce(sat), Vbe(sat),
+  Ic(Vce), Cobo, Cibo, fT, ts, tf.
+- **MOSFET** N/P (signal et puissance) : sous-circuit à trois broches autour d'un MOS de niveau 1 (Vto, Kp, Lambda), résistance externe de
+  drain **Rd calée sur Rds(on)**, Cgs et Cgd fixes (Ciss, Crss), **diode de corps** dont la jonction donne Coss et dont Is/N/Rs viennent de Vsd.
+  Kp vient de la régression de √Id sur Vgs (courbe ou Vth + points), de gfs ou, à défaut, de Rds(on).
+- **JFET** N/P (Shichman-Hodges) : Vto (courbe Id(Vgs), sinon Vgs(off), sinon gfs), Beta (Idss), Lambda (gos), Cgs/Cgd (Ciss, Crss).
+- **Lecture de courbes** (`Numeriseur`, fenêtre `FenetreNumerisation`, ou points relevés par l'IA) : deux repères par axe (linéaire ou
+  logarithmique), points cliqués → valeurs « lues sur figure » avec une **incertitude** (8 % par défaut). Elles sont traitées comme les
+  autres valeurs pour le calage, mais la validation élargit leur tolérance à ≥ 2 × l'incertitude et ne simule que 6 points par courbe.
+  Le rapport les marque « figure » et la fiche signale « à vérifier par l'utilisateur ».
+- Outil MCP **`generate_model`** (famille, polarité, valeurs, courbes) ; `generate_diode_model` reste comme raccourci.
+
+Hypothèses ajoutées par M1 : **[G14]** Br = 4, Ne = 1,5, Vje/Vjc = 0,75 V, Mje/Mjc = 0,33, Vaf = 100 V par défaut ; sans Cibo, Cje = 2 × Cjc ;
+**[G15]** ts est mesuré du début du front du courant de base à la chute de Ic à 90 % (tf : de 90 % à 10 %), sur charge Rl = (Vcc − 0,2 V)/Ic,
+Vcc = 10 V et Ib2 = Ib1 par défaut ; fT = f · |h21| à la fréquence de test de la fiche ; **[G16]** Vth est mesuré à Id = 250 µA (Vds = Vgs)
+par défaut, Vgs(off) à Id = 10 nA ; **[G17]** MOSFET : la résistance de drain externe porte tout l'écart entre Rds(on) et le canal, Cgd est
+fixe (le point de plus haute tension de Crss sert au calage, les autres sont informatifs), la loi quadratique ignore la saturation de vitesse ;
+si le canal seul dépasse Rds(on), Kp est relevé et la transconductance n'est plus respectée (signalé) ; **[G18]** tolérances : hFE, Vce(sat),
+Ic, capacités ±15 %, Vbe ±4 %, Vbe(sat) ±6 %, fT ±15 %, ts/tf ±25 %, Vth ±6 %, Rds(on) ±15 %, gfs et Id ±20 %, Idss ±8 %.
+
+Reste (jalon suivant) : température (Xtb, tempco de Vth et de Rds(on)), charge de grille Qg, Cgd non linéaire, Zener, quasi-saturation,
+extraction de courbes depuis le PDF sans passer par une image, logique XSPICE.

@@ -813,6 +813,14 @@ public sealed partial class MainWindow : Window
         return defs.Select(d => _bib.Definitions.First(x => string.Equals(x.Modele, d.Modele, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
+    /// <summary>Fenêtre « modèle depuis une datasheet » : saisie des valeurs, rapport de validation, enregistrement dans la bibliothèque.</summary>
+    public FenetreDatasheet OuvrirModeleDatasheet()
+    {
+        var f = new FenetreDatasheet(_bib, d => { RebuildSpicePalette(); _status.Text = $"Modèle « {d.Nom} » généré depuis la datasheet et ajouté à la palette."; });
+        f.Show(this);
+        return f;
+    }
+
     /// <summary>Ouvre l'éditeur de symbole ; à l'enregistrement, la définition est mise à jour (toutes ses instances) et ses fils suivent.</summary>
     public async Task OuvrirEditeurAsync(DefinitionComposant d)
     {

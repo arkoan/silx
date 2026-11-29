@@ -34,7 +34,7 @@ Avec l'application Silx ouverte, le serveur passe en **mode direct** : vous voye
 
 | Famille | Skills |
 |---|---|
-| Socle | `piloter-silx`, `spice-bonnes-pratiques` |
+| Socle | `piloter-silx`, `spice-bonnes-pratiques`, `modele-depuis-datasheet` |
 | Spécifier et vérifier | `regler-campagne` |
 | Analyser | `diagnostiquer-banc-en-echec`, `analyser-sensibilite`, `verifier-polarisation`, `analyser-bruit`, `expliquer-un-circuit`, `revue-de-schema` |
 | Restituer | `rapport-de-test` |

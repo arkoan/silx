@@ -16,6 +16,7 @@ public static class Serveur
                 o.ServerInfo = new() { Name = "silx", Title = "Silx — simulation électronique", Version = Version };
                 o.ServerInstructions = Instructions.Texte;
             })
-            .WithTools<OutilsSilx>();
+            .WithTools<OutilsSilx>()
+            .WithTools<OutilsModeles>();
     }
 }
