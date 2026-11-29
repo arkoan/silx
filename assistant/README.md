@@ -7,12 +7,15 @@ les Skills lui disent comment un électronicien s'y prend. Liste complète, prio
 
 ## Installer
 
+Guide pas à pas, avec captures : [`docs/guide/parametrer-ia.md`](../docs/guide/parametrer-ia.md).
+
 Prérequis : Silx installé dans `/Applications` (le serveur `silx-mcp` est livré dans le paquet).
 
 **Claude Code**, depuis le dépôt GitHub :
 
 ```
-/plugin install silx --marketplace arkoan/silx
+/plugin marketplace add arkoan/silx
+/plugin install silx@silx
 ```
 
 ou, depuis une copie locale du dépôt (essai, développement) :
@@ -21,7 +24,7 @@ ou, depuis une copie locale du dépôt (essai, développement) :
 claude --plugin-dir ./assistant
 ```
 
-**Claude Desktop** : déclarez le serveur MCP (voir `mcp/README.md`), puis importez chaque Skill voulue : zippez son
+**Claude Desktop** : déclarez le serveur MCP (voir `docs/guide/parametrer-ia.md`), puis importez chaque Skill voulue : zippez son
 dossier (`assistant/skills/<nom>/`) et ajoutez-le dans les réglages de Claude Desktop, section des Skills.
 
 **Autre emplacement** : un dossier de Skill se copie tel quel dans `~/.claude/skills/` (toutes vos sessions Claude
