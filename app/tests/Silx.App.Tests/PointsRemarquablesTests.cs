@@ -38,8 +38,12 @@ public class PointsRemarquablesTests
         Assert.NotNull(m);
         Assert.Equal(0.25e-3, m!.Value.X, 0.02e-3);
         Assert.Equal(1, m.Value.Y, 0.02);
-        // En pleine pente (vers 0,5 ms), le maximum de la fenêtre est sur son bord : pas d'extremum.
-        Assert.Null(p.Extremum(0.45e-3, 0.55e-3, max: true, proeminence: 0.05));
+        // En pleine pente (vers 0,5 ms), le maximum de la fenêtre est sur son bord : on grimpe jusqu'à la crête voisine
+        // (0,25 ms), que l'appelant écarte si elle est trop loin du pointeur.
+        Assert.Equal(0.25e-3, p.Extremum(0.45e-3, 0.55e-3, max: true, proeminence: 0.05)!.Value.X, 0.02e-3);
+        // Un bruit plat ne donne rien.
+        var plat = new PointsRemarquables(x, x.Select((_, i) => 0.001 * Math.Sin(i * 1.7)).ToArray());
+        Assert.Null(plat.Extremum(0.4e-3, 0.6e-3, max: true, proeminence: 0.05));
         var mn = p.Extremum(0.70e-3, 0.80e-3, max: false, proeminence: 0.05);
         Assert.Equal(0.75e-3, mn!.Value.X, 0.02e-3);
     }
