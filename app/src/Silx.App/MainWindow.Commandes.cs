@@ -129,6 +129,7 @@ public sealed partial class MainWindow
                 ("⌘C ⌘X ⌘V ⌘D", "Copier, couper, coller sous la souris, dupliquer"), ("⌘R · X", "Pivoter · miroir"), ("Suppr", "Effacer la sélection"), ("⌘Z ⇧⌘Z", "Annuler, rétablir")]),
             ("Bancs", [("+ à droite des bancs", "Nouveau banc depuis un modèle"), ("Roue dentée d'un banc", "Nom et analyse"), ("Double-clic sur le circuit atténué", "Modifier le circuit sans quitter le banc")]),
             ("Courbes", [("P (sonde)", "Ajouter la tension d'un fil au graphique actif"), ("Double-clic sur une courbe · A · B", "Poser un curseur"),
+                ("Glisser un curseur avec ⌘", "Aimant : point → tous les points remarquables ; ligne verticale → 0, intersections, fronts ; ligne horizontale → max, min, intersections, niveau de l'autre curseur"),
                 ("Limite haute / basse", "Dessiner un gabarit ; glisser un point pour le modifier"), ("Clic sur une ligne du plan de test", "Voir la contrainte sur la courbe")]),
             ("Affichage", [("F1 F2 F3", "Schéma seul, mixte, courbes seules"), ("+ − 0", "Zoom de la zone active, tout voir"), ("⌘K", "Chercher une commande"), ("F5", "Simuler")]),
         };

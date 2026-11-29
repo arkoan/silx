@@ -48,7 +48,7 @@ public sealed partial class MainWindow
 
 
         var curs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
-        _cursorBtn = Icones.Button(Icones.Curseurs, "Curseurs : cliquer sur le graphique pour poser A puis B sur le signal choisi ; glisser un curseur pour le déplacer", () => { _cursorMode = !_cursorMode; _zoomMode = false; RefreshPlotToolbar(); }, 17);
+        _cursorBtn = Icones.Button(Icones.Curseurs, "Curseurs : cliquer sur le graphique pour poser A puis B sur le signal choisi ; glisser un curseur pour le déplacer (⌘ : aimant sur les points remarquables)", () => { _cursorMode = !_cursorMode; _zoomMode = false; RefreshPlotToolbar(); }, 17);
         // Plus de mode curseurs : double-clic sur une courbe, ou touches A et B sous la souris.
         curs.Children.Add(Icones.Button(Icones.Croix, "Curseurs : double-clic sur une courbe, ou touches A et B avec la souris sur le graphique ; glisser pour déplacer. Cette croix les retire tous.", () => { _cursors.Clear(); RefreshPlot(keepLimits: true); }, 14));
 
@@ -379,9 +379,18 @@ public sealed partial class MainWindow
             e.Handled = true; _dragVertex = hv; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
             return;
         }
-        if (CursorAt(e.GetPosition(_plot)) is { } hc)
+        // Double-clic sur le point d'un curseur : il est supprimé.
+        if (e.ClickCount >= 2 && SaisieCurseur(e.GetPosition(_plot)) is { P: PartieCurseur.Point } hs)
         {
-            e.Handled = true; _dragCursor = hc; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
+            e.Handled = true; _cursors.Remove(hs.C); _hoverCursor = null; _plot.Cursor = Cursor.Default;
+            RefreshPlot(keepLimits: true);
+            return;
+        }
+        // Double-clic : la ligne horizontale d'un curseur (qui barre tout le graphique) ne masque pas la courbe dessous.
+        if (SaisieCurseur(e.GetPosition(_plot)) is { } hc && !(e.ClickCount >= 2 && hc.P == PartieCurseur.Horizontale))
+        {
+            e.Handled = true; _dragCursor = hc.C; _partieSaisie = hc.P; _aimant = null; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
+            if (ToucheAimant(e.KeyModifiers)) DeplacerCurseur(hc.C, e.GetPosition(_plot), true);
             return;
         }
         // Campagne : un clic sur la courbe d'un tirage la met en avant avec sa valeur (re-clic : désélection).
@@ -397,8 +406,9 @@ public sealed partial class MainWindow
             if (mine.Count < 2) { c = new Curseur { Noeud = sig, Nom = mine.Any(m => m.Nom == 'A') ? 'B' : 'A' }; _cursors.Add(c); }
             else c = mine.OrderBy(m => Math.Abs(m.X - x)).First();
             c.X = ClampToCurve(c.Noeud, x);
-            _dragCursor = c; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
+            _dragCursor = c; _partieSaisie = PartieCurseur.Verticale; _aimant = null; _plot.UserInputProcessor.Disable(); e.Pointer.Capture(_plot);
             RefreshPlot(keepLimits: true);
+            if (ToucheAimant(e.KeyModifiers)) DeplacerCurseur(c, e.GetPosition(_plot), true);
         }
     }
 
@@ -419,8 +429,7 @@ public sealed partial class MainWindow
         }
         if (_dragCursor is { } dc)
         {
-            var nx = ClampToCurve(dc.Noeud, ToData(e).X);
-            if (nx != dc.X) { dc.X = nx; RafraichirCurseurs(); }
+            DeplacerCurseur(dc, e.GetPosition(_plot), ToucheAimant(e.KeyModifiers));
             e.Handled = true; return;
         }
         if (_dragVertex is { } dv)
@@ -442,12 +451,12 @@ public sealed partial class MainWindow
         var pos = e.GetPosition(_plot);
         SurvolerTirage(pos);
         var hit = _modeTest && !VueAnnexe ? VertexAt(pos) : null;
-        var hc = hit == null ? CursorAt(pos) : null;
-        if (!Nullable.Equals(hit, _hoverVertex) || hc != _hoverCursor)
+        var saisie = hit == null ? SaisieCurseur(pos) : null; var hc = saisie?.C;
+        if (!Nullable.Equals(hit, _hoverVertex) || hc != _hoverCursor || (saisie is { } s0 && s0.P != _partieSurvol))
         {
             bool sommet = !Nullable.Equals(hit, _hoverVertex);
-            _hoverVertex = hit; _hoverCursor = hc;
-            _plot.Cursor = hit != null ? new Cursor(StandardCursorType.SizeAll) : hc != null ? new Cursor(StandardCursorType.SizeWestEast) : _cursorMode || _zoomMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+            _hoverVertex = hit; _hoverCursor = hc; if (saisie is { } s1) _partieSurvol = s1.P;
+            _plot.Cursor = hit != null ? new Cursor(StandardCursorType.SizeAll) : saisie is { } s2 ? new Cursor(Pointeur(s2.P)) : _cursorMode || _zoomMode ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
             // Survol d'un curseur seul : les courbes restent telles quelles, seuls les curseurs changent d'aspect.
             if (sommet) RefreshPlot(keepLimits: true); else RafraichirCurseurs();
         }
@@ -473,7 +482,7 @@ public sealed partial class MainWindow
         }
         if (_dragCursor != null)
         {
-            _dragCursor = null; e.Pointer.Capture(null); e.Handled = true; _plot.UserInputProcessor.Enable();
+            _dragCursor = null; _aimant = null; e.Pointer.Capture(null); e.Handled = true; _plot.UserInputProcessor.Enable();
             RafraichirCurseurs();
             return;
         }
@@ -515,17 +524,6 @@ public sealed partial class MainWindow
         return ph[i - 1] + t * (ph[i] - ph[i - 1]);
     }
 
-    /// <summary>Curseur dont la ligne verticale passe sous le pointeur (à 6 px près).</summary>
-    Curseur? CursorAt(Point pos)
-    {
-        var sc = _plot.DisplayScale;
-        foreach (var c in _cursors.Where(c => ActiveSignals.Contains(c.Noeud)))
-        {
-            var px = _plot.Plot.GetPixel(new ScottPlot.Coordinates(XAff(c.X), 0));
-            if (Math.Abs(px.X / sc - pos.X) < 6) return c;
-        }
-        return null;
-    }
 
     /// <summary>Mesures automatiques par trace, sous le graphique : comme les mesures d'un oscilloscope.</summary>
     void RemplirMesures(Pane pane, Silx.Core.Raw.RawFile raw, List<string> nodes, Func<string, ScottPlot.Color> couleur)
@@ -541,6 +539,10 @@ public sealed partial class MainWindow
             ligne.Children.Add(new TextBlock { Text = ac ? $"|{NomSignal(n)}|" : NomSignal(n), FontWeight = FontWeight.SemiBold, FontSize = Ui.Aide });
             foreach (var (nom, val) in ac ? MesuresBode(xs, ys) : Shown == AnalyseKind.Dc ? MesuresTransfert(xs, ys, Signaux.Unite(n), Banc.SourceBalayee?.Unite ?? "V") : MesuresTemps(xs, ys, Signaux.Unite(n)))
                 ligne.Children.Add(new TextBlock { Text = $"{nom} {val}", FontSize = Ui.Aide, Foreground = Ui.Muted, FontFamily = new FontFamily("Menlo, Consolas, monospace") });
+            // Temporel : déphasage automatique sur la référence (fondamentale, régime établi).
+            if (Shown == AnalyseKind.Transitoire && nodes.Count >= 2 && RefDephasage(nodes) is { } rn && rn != n && CourbeAffichee(rn) is { } cref
+                && Dephasage.Automatique(cref.X, cref.Y, xs, ys) is { } dp)
+                ligne.Children.Add(new TextBlock { Text = $"φ/{NomSignal(rn)} {dp.Phi.ToString("+0.0;-0.0;0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))}° (Δt {SpiceNumber.Format(dp.Dt, "s")})", FontSize = Ui.Aide, Foreground = Ui.Muted, FontFamily = new FontFamily("Menlo, Consolas, monospace") });
             pane.Mesures.Children.Add(ligne);
         }
     }
@@ -627,6 +629,43 @@ public sealed partial class MainWindow
                 }
                 else if (dc) Cell(Math.Abs(dx) > 0 ? SpiceNumber.Format(dy / dx, uyS == ux ? "V/V" : $"{uyS}/{ux}") : "—", 6, Ui.AccentBrush, bold: true);
                 else if (!fft) Cell(Math.Abs(dx) > 0 ? SpiceNumber.Format(1 / Math.Abs(dx), "Hz") : "—", 6, Ui.AccentBrush, bold: true);
+                row++;
+            }
+        }
+        // Entre courbes : Δt et déphasage (temporel), écarts de gain et de phase à la fréquence de A (Bode).
+        if (!fft && !dc && bySignal.Count >= 2)
+        {
+            var refN = RefDephasage(bySignal.Select(k => k.Key).ToList());
+            var refA = _cursors.Where(k => k.Noeud == refN).OrderBy(k => k.Nom).First();
+            var periode = PeriodeReference(refN);
+            NewRow(); Cell("Entre courbes", 0, Ui.Muted, right: false);
+            if (ac) { Cell($"f ({refA.Nom} réf.)", 2, Ui.Muted); Cell("ΔG", 4, Ui.Muted); Cell("Δφ", 6, Ui.Muted); }
+            else { Cell($"Δt ({refA.Nom})", 2, Ui.Muted); Cell("φ", 4, Ui.Muted); Cell("T réf.", 6, Ui.Muted); }
+            row++;
+            foreach (var grp in bySignal.Where(k => k.Key != refN))
+            {
+                var c = grp.FirstOrDefault(k => k.Nom == refA.Nom) ?? grp.OrderBy(k => k.Nom).First();
+                var col = colorOf(grp.Key); var brush = new SolidColorBrush(Color.FromArgb(255, col.R, col.G, col.B));
+                NewRow();
+                // Clic sur le nom : cette courbe devient la référence.
+                var nom = new TextBlock { Text = $"  {NomSignal(grp.Key)} / {NomSignal(refN)}", FontSize = 11.5, Foreground = brush, FontWeight = FontWeight.SemiBold, FontFamily = new FontFamily("Menlo, Consolas, monospace"), Cursor = new Cursor(StandardCursorType.Hand) };
+                ToolTip.SetTip(nom, "Cliquer pour prendre cette courbe comme référence");
+                var cle = grp.Key; nom.PointerPressed += (_, ev) => { ev.Handled = true; ChoisirReferenceDephasage(cle); };
+                Grid.SetRow(nom, row); Grid.SetColumn(nom, 0); g.Children.Add(nom);
+                if (ac)
+                {
+                    double f = refA.X;
+                    Cell(SpiceNumber.Format(f, "Hz"), 2, Ui.AccentBrush, bold: true);
+                    Cell(CurveAt(grp.Key, f) is { } gv && CurveAt(refN, f) is { } gr ? SpiceNumber.Format(gv - gr, "dB") : "—", 4, Ui.AccentBrush, bold: true);
+                    Cell(PhaseAt(grp.Key, f) is { } pv && PhaseAt(refN, f) is { } pr ? $"{Dephasage.Ramener(pv - pr):+0.0;-0.0;0}°".Replace('.', ',') : "—", 6, Ui.AccentBrush, bold: true);
+                }
+                else
+                {
+                    double dt = c.X - refA.X;
+                    Cell(SpiceNumber.Format(dt, ux), 2, Ui.AccentBrush, bold: true);
+                    Cell(periode is { } T ? $"{Dephasage.DepuisEcart(dt, T):+0.0;-0.0;0}°".Replace('.', ',') : "—", 4, Ui.AccentBrush, bold: true);
+                    Cell(periode is { } T2 ? SpiceNumber.Format(T2, ux) : "—", 6, Ui.AccentBrush, bold: true);
+                }
                 row++;
             }
         }
@@ -869,6 +908,7 @@ public sealed partial class MainWindow
             bool haut = yc > yMin + 0.7 * (yMax - yMin);   // près du haut : étiquette sous le point
             lt.LabelAlignment = haut ? ScottPlot.Alignment.UpperRight : ScottPlot.Alignment.LowerRight; lt.LabelOffsetX = -6; lt.LabelOffsetY = haut ? 6 : -6; lt.LabelPadding = 3;
         }
+        DessinerAimant(p, pane, X, ColorOf, t => Garder(t));
     }
 
     /// <summary>

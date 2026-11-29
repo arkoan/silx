@@ -86,7 +86,7 @@ public sealed partial class MainWindow : Window
     Curseur? _dragCursor, _hoverCursor;
     bool _cursorMode, _zoomMode; Point? _zoomStart;
     Button _cursorBtn = null!, _zoomWinBtn = null!, _probeBtn = null!;
-    readonly Border _readout = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 52), Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), IsVisible = false, IsHitTestVisible = false };
+    readonly Border _readout = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 52), Background = Ui.Surface, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), IsVisible = false };   // cliquable : choix de la référence du déphasage
     readonly Border _zoomRect = new() { BorderBrush = Ui.AccentBrush, BorderThickness = new Thickness(1), Background = new SolidColorBrush(Color.Parse("#2563eb"), 0.08), IsVisible = false, IsHitTestVisible = false };
     public IReadOnlyList<Curseur> Curseurs => _cursors;
     /// <summary>Pose (ou déplace) le curseur A ou B sur la courbe la plus proche du point (repère du graphique actif).</summary>
@@ -187,8 +187,11 @@ public sealed partial class MainWindow : Window
         _canvas.Probed += OnProbed;
         _canvas.DoubleClic += EditerSurPlace;
         _canvas.DoubleClicCircuit += EditerCircuitDepuisBanc;
+        // Cmd pressé ou relâché pendant le glisser d'un curseur : l'aimant s'active ou se coupe sans attendre un mouvement.
+        KeyUp += (_, e) => { if (_dragCursor is { } dc && EstToucheAimant(e.Key)) DeplacerCurseur(dc, _posPlot, false); };
         KeyDown += async (_, e) =>
         {
+            if (_dragCursor is { } dcur && EstToucheAimant(e.Key)) { DeplacerCurseur(dcur, _posPlot, true); return; }
             if (_drawing != null && e.Key is Key.Enter or Key.Escape) { e.Handled = true; EndDrawing(e.Key == Key.Enter); return; }
             if (e.Key == Key.F5 || (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Meta))) { e.Handled = true; await SimulateAsync(); }
             bool cmd = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control);
